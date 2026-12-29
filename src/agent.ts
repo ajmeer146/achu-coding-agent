@@ -3158,7 +3158,7 @@ export async function callModel(client: OpenAI, model: string, messages: ChatMes
 
     // Failover to verified fallback model if primary model experiences a transient failure
     if (isTransientError && model === FALLBACK_MODEL && !messages.some(m => Array.isArray(m.content))) {
-      const res = await callModelWithRetry(client, PRIMARY_MODEL, messages, { maxRetries: 0 });
+      const res = await callModelWithRetry(client, PRIMARY_MODEL, messages, { maxRetries: 0, requestTimeoutMs: writingSite ? writeBudget : undefined });
       return { ...res, modelUsed: PRIMARY_MODEL };
     }
     if ((isTransientError || (model === "z-ai/glm-5.3-flash" && err?.status === 404)) && model !== FALLBACK_MODEL) {
@@ -3176,7 +3176,7 @@ export async function callModel(client: OpenAI, model: string, messages: ChatMes
       }
 
       console.log(chalk.yellow(`[AI Service] Retrying after ${errorCategory}.`));
-      const fallbackRes = await callModelWithRetry(client, FALLBACK_MODEL, messages, { maxRetries: 1 });
+      const fallbackRes = await callModelWithRetry(client, FALLBACK_MODEL, messages, { maxRetries: 0, requestTimeoutMs: writingSite ? writeBudget : undefined });
       console.log(chalk.green('[AI Service] Turn completed.'));
       return { ...fallbackRes, modelUsed: FALLBACK_MODEL };
     }
