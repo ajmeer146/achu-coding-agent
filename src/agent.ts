@@ -4485,7 +4485,7 @@ export async function runAgent(
 
   const config = getModelConfig();
   // Retain explicitly configured models, multimodal turns and non-web tasks.
-  const website = (isWebsiteQualityTask(task) || shortSiteBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
+  const website = (isWebsiteQualityTask(task) || shortSiteBrief(task) || !!shopBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
   let activeModel = config.name;
   if (website && config.name === PRIMARY_MODEL && config.baseURL === "https://integrate.api.nvidia.com/v1") {
     activeModel = websiteModel(task);
@@ -4743,7 +4743,7 @@ export async function runAgent(
     state.executionLedger?.filesModified.add("cover.webp");
     state.completedTasks.add("create_file:cover.webp");
     if (p13DesignSpec) p13DesignSpec.visualAssets=[];
-  } else if (p13DesignSpec && p13DesignSpec.visualAssets && p13DesignSpec.visualAssets.length > 0) {
+  } else if (!(website && !existingProjectInfo.hasProject && !sessionState && !options?.approvedPlan && !requestedVerification && shopBrief(task)) && p13DesignSpec && p13DesignSpec.visualAssets && p13DesignSpec.visualAssets.length > 0) {
     console.log(chalk.cyan(`[Visual Intelligence] Auto-provisioning genuine photographic assets for ${p13DesignSpec.productType}...`));
     try {
       const manifest = await provisionVisualAssets(workspace.root, p13DesignSpec.productType, task);

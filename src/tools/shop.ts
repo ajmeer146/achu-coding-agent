@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type OpenAI from "openai";
+import { editorial, editorialBrief } from "./editorial.js";
 
 const line = (max: number) => z.string().trim().min(2).max(max).regex(/^[^<>&{}\x00-\x1f]+$/);
 const collection = z.object({
@@ -15,6 +16,8 @@ export function shopBrief(task: string) {
   const raw = task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
   const text = raw.replace(/\bmulti[ -]?page\s+/i,"").replace(/\s+(?:with|including) (?:home|about|menu|gallery|contact)(?:[,\s]+(?:and\s+)?(?:home|about|menu|gallery|contact))+(?: pages?)?[.!]?$/i,"");
   const match = /^(?:(?:build|make|create|design|generate)\s+)?(?:an?\s+)?(?:(?:website|landing page) for (?:an? )?)?(?:(?:colorful|colourful|artisan|premium|elegant|modern|cute|beautiful|attractive|simple|local|small) )*(ice[ -]?cream|gelato|coffee|plant|houseplant)(?: shop| store| parlou?r| cafe| nursery)?(?: website| landing page)?(?: (?:called|named) ([\p{L}0-9][\p{L}0-9 '-]{0,28}))?(?: pannu| kudu)?[.!]?$/iu.exec(text);
+  const direction=editorialBrief(text);
+  if(direction)return {...direction,text,multi: !/landing page|single[ -]?page/i.test(raw)};
   if (!match || !/website|landing page/i.test(text) || /\b(with|using|and|include|plus)\b/i.test(text)) return null;
   const kind: keyof typeof catalog = /plant/i.test(match[1]) ? "leaf" : /coffee/i.test(match[1]) ? "cup" : "cone";
   const brand = match[2]?.trim() || {leaf:"Frond",cup:"Daybreak",cone:"Swirl"}[kind];
@@ -39,6 +42,12 @@ const catalog = {
 import { enquiryServer } from "./enquiries.js";
 export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void, hasPhoto=false) {
   const {kind,brand,text}=brief;
+  if(kind!=="cup"&&kind!=="leaf"&&kind!=="cone"){
+    const result=editorial(kind,brand,hasPhoto,brief.multi,contactForm(brand),formScript);
+    if(brief.multi)result["enquiries.mjs"]=enquiryServer();
+    preview?.(inlinePreview(result));
+    return result;
+  }
   let copy: z.infer<typeof collection> = catalog[kind];
   const draft = renderShop(kind,brand,copy);
   preview?.(inlinePreview(draft));
@@ -72,7 +81,7 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
 }
 
 export function inlinePreview(files:Record<string,string>) {
-  return files["index.html"].replace(/<figure class="photo"><img[^>]*>/,'<figure>').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+  return files["index.html"].replace(/<figure class="photo"><img[^>]*>/,'<figure>').replace(/<figure><img[^>]*src="cover.webp"[^>]*><\/figure>/,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
     .replace(/<link[^>]+href=["'](?:\.\/)?styles\.css["'][^>]*>/i,()=>"<style>"+(files["styles.css"]||"")+"</style>");
 }
 
@@ -91,7 +100,7 @@ function pages(files: ReturnType<typeof renderShop>,kind:string,brand:string,cop
     menu:'<section class="spread"><h1>'+menu+'</h1><div>'+cards+'</div></section>'+home.slice(home.indexOf('<section id="menu">'),home.indexOf('</body>')),
     gallery:'<section class="spread"><h1>Gallery</h1><div>'+cards+'</div></section>',
     about:`<main><section><small>ABOUT ${brand.toUpperCase()}</small><h1>${brand}</h1><p>${copy.intro}</p><p>${kind==="leaf"?"Find a plant that fits your space. Explore the collection for light and care notes before choosing.":"Our menu pairs familiar favourites with surprising ingredients. Start with "+copy.items[0].name+" or explore the full selection."}</p><a class="cta" href="gallery.html">Explore the gallery →</a></section><figure>${art}</figure></main>`,
-    contact:`<section class="spread"><h1>Get in touch</h1><p>Prepare a message for ${brand}. Download the draft to share it yourself.</p><form><label>Your name<input name="person" required maxlength="80"></label><label>Message<textarea name="message" required maxlength="1600"></textarea></label><button type="submit">Download enquiry</button></form></section>`
+    contact:contactForm(brand)
   };
   const output:Record<string,string>={};
   for(const [key,label] of nav){
@@ -119,10 +128,19 @@ try{
  for(const id of ["add","clear"])el(id).addEventListener("click",()=>sessionStorage.setItem(key,JSON.stringify(cart)));
 }catch{}
 }
+`+formScript;
+  return output;
+}
+function contactForm(brand:string){
+ return `<section class="spread"><h1>Get in touch</h1><p>Prepare a message for ${brand}. Include a contact address if you need a reply.</p><form><label>Your name<input name="person" required maxlength="80"></label><label>Message<textarea name="message" required maxlength="1600"></textarea></label><button type="submit">Download enquiry</button></form></section>`;
+}
+const formScript=`
 const form=document.querySelector("form");
-if(form && location.hostname==="127.0.0.1" && location.pathname==="/contact.html"){
- fetch("/api/enquiries").then(r=>{
-   if(!r.ok||r.headers.get("X-Enquiry-Server")!=="1")return;
+const hosted=location.protocol==="https:"&&/^(?!www\\.)[a-z0-9-]+\\.workswithachu\\.me$/.test(location.hostname);
+const endpoint=hosted?"https://www.workswithachu.me/api/site-enquiries":"/api/enquiries";
+if(form && (hosted||(location.hostname==="127.0.0.1" && location.pathname==="/contact.html"))){
+ (hosted?Promise.resolve(true):fetch(endpoint).then(r=>r.ok&&r.headers.get("X-Enquiry-Server")==="1")).then(ready=>{
+   if(!ready)return;
    const send=document.createElement("button"), status=document.createElement("p");
    send.type="button";send.textContent="Send enquiry";status.setAttribute("role","status");
    form.append(send,status);
@@ -130,7 +148,7 @@ if(form && location.hostname==="127.0.0.1" && location.pathname==="/contact.html
      if(!form.reportValidity()||send.disabled)return;
      send.disabled=true;status.textContent="Sending...";
      try{
-       const response=await fetch("/api/enquiries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(form))),signal:AbortSignal.timeout(8000)});
+       const response=await fetch(endpoint,{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(form))),signal:AbortSignal.timeout(12000)});
        if(response.status!==201)throw Error();
        status.textContent="Enquiry saved.";form.reset();
      }catch{status.textContent="Could not confirm delivery. Download your draft or check before retrying."}
@@ -144,9 +162,6 @@ form?.addEventListener("submit",e=>{
  link.href=URL.createObjectURL(new Blob([d.get("person"),"\\n",d.get("message")],{type:"text/plain"}));
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 });`;
-  return output;
-}
-
 function renderShop(kind:string,brand:string,copy:z.infer<typeof collection>){
   const dessert=kind==="cone", plant=kind==="leaf";
   const title=plant?"Collection":"Menu";
