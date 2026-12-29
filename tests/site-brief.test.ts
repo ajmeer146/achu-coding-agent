@@ -3,6 +3,39 @@ import assert from "node:assert/strict";
 import {generateDesignSpec, isUITask, shortSiteBrief, visualConcept} from "../src/tools/design-planner.js";
 import {buildInitialSystemPrompt, executeTool} from "../src/agent.js";
 import path from "node:path";
+import {composeShop, shopBrief} from "../src/tools/shop.js";
+import {chromium} from "playwright";
+
+test("simple shop route stays scoped and survives model timeout",async()=>{
+  assert.equal(shopBrief("Build a plant shop website with checkout"),null);
+  assert.equal(shopBrief("Edit my existing coffee website"),null);
+  const browser=await chromium.launch();
+  try {
+    for(const request of ["Coffee shop website","Plant shop website","Build an artisan ice cream shop website called Rose"]){
+      const brief=shopBrief(request);
+      assert.ok(brief);
+      const files=await composeShop({chat:{completions:{create:async()=>{throw Error("timeout")}}}} as any,"fixture",brief);
+      const p=await browser.newPage();
+      await p.route("**/*",route=>route.abort());
+      await p.setContent(files["index.html"]);
+      await p.addStyleTag({content:files["styles.css"]});
+      await p.addScriptTag({content:files["script.js"]});
+      for(const width of [320,390,768,1280]){
+        await p.setViewportSize({width,height:800});
+        assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+      }
+      const name=await p.locator("#catalog button").nth(1).innerText();
+      await p.locator("input").fill(name);
+      assert.equal(await p.locator("figcaption").innerText(),name);
+      await p.locator("#add").click();
+      await p.locator("#cart").click();
+      assert.equal(await p.locator("#order").innerText(),name+" × 1");
+      await p.locator("#clear").click();
+      assert.equal(await p.locator("#order").innerText(),"Your cart is empty.");
+      await p.close();
+    }
+  } finally {await browser.close()}
+});
 
 test("short requests use relevant artwork even with server verification notes",()=>{
   const task="Ice cream shop website pannu\n\nVerification suggestion within the requested scope only: check images and checkout";

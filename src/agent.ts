@@ -15,6 +15,7 @@ import { listDirectory } from "./tools/list-directory.js";
 import { createFile } from "./tools/create-file.js";
 import { runCommand } from "./tools/terminal.js";
 import { isUITask, shortSiteBrief, visualConcept, generateDesignSpec, formatDesignSpecForPrompt, type DesignSpec } from "./tools/design-planner.js";
+import { shopBrief, composeShop } from "./tools/shop.js";
 import { getDesignReferenceForDirection, formatDesignReference } from "./quality/design-references.js";
 import { searchImages, downloadAndValidateImage, provisionVisualAssets, repairBrokenImage, type ImageAssetManifest } from "./tools/image-intelligence.js";
 import {
@@ -4757,6 +4758,11 @@ export async function runAgent(
   console.log(chalk.cyan(`[50 Principles] ${principlesEval.summary}`));
 
   const MAX_MESSAGE_HISTORY = 60;
+  const brief = website && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
+    fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name))
+    ? shopBrief(task) : null;
+  let shopFiles: Awaited<ReturnType<typeof composeShop>> | undefined;
+  const dispatched = new Set<string>();
 
   let rawAttachments = options?.attachments;
   if (!rawAttachments && process.env.ACHU_ATTACHMENTS) {
@@ -4891,7 +4897,19 @@ export async function runAgent(
     try {
       const writingSite = website && activeTool === "create_file" && activeStep?.target && state.phase !== "recover";
       const turn = writingSite ? [...messages, {role: "user" as const, content: "Current planned file: " + activeStep.target + ". If the workspace was inspected and the file is absent, create it now. Keep CSS and JS in their own planned files. Do not repeat discovery."}] : messages;
-      if (writingSite) response = await callModel(client, activeModel, turn, true);
+      if (brief && activeStep && activeTool && state.phase !== "recover" && !dispatched.has(activeStep.id)
+          && ["list_directory","create_file","start_app","open_browser","browser_verify","close_browser","stop_app"].includes(activeTool)
+          && (activeTool !== "create_file" || ["index.html","styles.css","script.js"].includes(activeStep.target || ""))) {
+        dispatched.add(activeStep.id);
+        let args: Record<string, unknown> = {};
+        if (activeTool === "list_directory") args = {directoryPath:"."};
+        if (activeTool === "create_file") {
+          shopFiles ??= await composeShop(client, activeModel, brief);
+          args = {path: activeStep.target, content: shopFiles[activeStep.target as keyof typeof shopFiles]};
+        }
+        if (activeTool === "browser_verify") args = {targets:[{type:"text",text:brief.brand,required:true}]};
+        response = {content:"",toolCalls:[{id:"shop_"+step,type:"function",function:{name:activeTool,arguments:JSON.stringify(args)}}]};
+      } else if (writingSite) response = await callModel(client, activeModel, turn, true);
       else response = await callModel(client, activeModel, messages);
       if (response.modelUsed && response.modelUsed !== activeModel) {
         activeModel = response.modelUsed;
