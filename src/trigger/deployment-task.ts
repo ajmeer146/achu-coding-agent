@@ -100,8 +100,22 @@ export const websiteDeploymentTask = schemaTask({
       if (!dep) {
         throw new Error("Web platform did not return deployment details.");
       }
-      if (dep.status === "FAILED" || !dep.productionUrl) {
-        throw new Error(`Deployment failed: ${dep.errorMessage || "Deployment did not produce a production URL."}`);
+      if (dep.status === "FAILED") {
+        const isRetryable = Boolean(dep.metadata?.isRetryable);
+        if (isRetryable) {
+          throw new Error(`Deployment failed (retryable): ${dep.errorMessage || "Pipeline failed"}`);
+        }
+        metadata.set("status", "failed");
+        metadata.set("stepName", `Failed at ${dep.metadata?.failedStage || "PREFLIGHT"}`);
+        metadata.set("failureCode", dep.failureCode);
+        return {
+          success: false,
+          deploymentId: payload.deploymentId,
+          error: dep.errorMessage || "Deployment pipeline encountered a terminal error.",
+        };
+      }
+      if (!dep.productionUrl) {
+        throw new Error("Deployment did not produce a production URL.");
       }
 
       metadata.set("step", 2);

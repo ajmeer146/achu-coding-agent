@@ -5,7 +5,7 @@ export type ModelConfig = {
 };
 
 // Verified primary high-speed UI/agent model
-export const PRIMARY_MODEL = "minimaxai/minimax-m3.1-flash";
+export const PRIMARY_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 
 // Verified stable fallback model (preserved for failover and tests)
 export const FALLBACK_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
@@ -13,13 +13,14 @@ export const FALLBACK_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
 // Default model is PRIMARY_MODEL
 export const DEFAULT_MODEL = PRIMARY_MODEL;
 
-// Verified primary vision/multimodal model on NVIDIA NIM
-export const PRIMARY_VISION_MODEL = "meta/llama-3.2-90b-vision-instruct";
+// Multimodal model on NVIDIA NIM
+export const PRIMARY_VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 
 export function isVisionCapableModel(modelName: string): boolean {
   if (!modelName || typeof modelName !== "string") return false;
   const lower = modelName.toLowerCase();
   return (
+    lower.includes("-vl-") ||
     lower.includes("vision") ||
     lower.includes("pixtral") ||
     lower.includes("llava") ||
@@ -32,7 +33,8 @@ export function isVisionCapableModel(modelName: string): boolean {
 export function getVisionModelConfig(): ModelConfig {
   const apiKey = process.env.NVIDIA_API_KEY || process.env.ACHU_AGENT_API_KEY;
   const baseURL = process.env.NVIDIA_BASE_URL || process.env.ACHU_AGENT_BASE_URL || "https://integrate.api.nvidia.com/v1";
-  const model = process.env.NVIDIA_VISION_MODEL || process.env.ACHU_AGENT_VISION_MODEL || PRIMARY_VISION_MODEL;
+  const requested = process.env.NVIDIA_VISION_MODEL || process.env.ACHU_AGENT_VISION_MODEL || PRIMARY_VISION_MODEL;
+  const model = /^meta\/llama-3\.2-(11|90)b-vision-instruct$/.test(requested) ? PRIMARY_VISION_MODEL : requested;
 
   if (!apiKey) {
     throw new Error("NVIDIA_API_KEY or ACHU_AGENT_API_KEY is not configured.");

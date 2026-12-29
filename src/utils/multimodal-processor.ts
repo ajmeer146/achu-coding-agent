@@ -86,7 +86,7 @@ export async function persistAttachmentToWorkspace(
 }
 
 /**
- * Call a verified vision-capable model (meta/llama-3.2-90b-vision-instruct) to extract
+ * Call the configured vision model to extract
  * visual characteristics, layout, dominant colors, and subject matter from an image attachment.
  */
 export async function analyzeImageWithVisionModel(
@@ -109,8 +109,7 @@ export async function analyzeImageWithVisionModel(
       ? att.content
       : `data:${att.type || "image/png"};base64,${att.content}`;
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25000); // 25s deadline
+
 
     const response = await fetch(`${visionConfig.baseURL.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
@@ -118,7 +117,7 @@ export async function analyzeImageWithVisionModel(
         "Authorization": `Bearer ${visionConfig.apiKey}`,
         "Content-Type": "application/json",
       },
-      signal: controller.signal,
+      signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         model: visionConfig.name,
         messages: [
@@ -146,7 +145,7 @@ export async function analyzeImageWithVisionModel(
       }),
     });
 
-    clearTimeout(timeout);
+
 
     if (response.ok) {
       const json = await response.json();
@@ -169,7 +168,9 @@ export async function analyzeImageWithVisionModel(
 
   return {
     ...fallbackAnalysis,
-    success: true,
+    success: false,
+    analysisText: "Image analysis unavailable. Do not invent image details.",
+    palette: [],
     modelUsed: "deterministic-heuristic-fallback",
   };
 }
@@ -263,9 +264,11 @@ export async function processAttachmentsForAgent(
 
   for (const att of rawAttachments) {
     if (isImageAttachment(att)) {
+      let savedPath: string | undefined;
       // 1. Write image to workspace disk so it can be served in HTML and live preview
       try {
         const saved = await persistAttachmentToWorkspace(workspace, att);
+        savedPath = saved.relativePath;
         savedImagePaths.push(saved.relativePath);
       } catch (saveErr) {
         console.warn(`[Multimodal] Failed to persist image ${att.name}:`, saveErr);
@@ -273,16 +276,14 @@ export async function processAttachmentsForAgent(
 
       // 2. Perform deep visual analysis via vision model
       const analysis = await analyzeImageWithVisionModel(att, userPrompt);
-      visionAnalyses.push(
-        `[Attached Image: ${att.name}]\n` +
-        `- Saved Workspace Path: images/${att.name}\n` +
-        `- HTML Tag Recommendation: <img src="images/${att.name}" alt="${att.name.replace(/\.[^.]+$/, '')}" class="hero-avatar" />\n` +
-        `- Visual Analysis:\n${analysis.analysisText}\n` +
-        `- Dominant Colors: ${analysis.palette.join(", ")}`
-      );
+      visionAnalyses.push([
+        "[Attached Image: " + att.name + "]",
+        savedPath ? "Saved Workspace Path: " + savedPath : "File could not be saved. Do not reference a missing file.",
+        analysis.success ? "Visual analysis: " + analysis.analysisText
+          : "Image analysis unavailable. Use only the supplied file path and user instructions. Do not infer image contents.",
+      ].join("\n"));
 
-      // 3. If the active model natively supports vision, prepare raw image parts
-      if (isVisionCapableModel(activeModel)) {
+      if (analysis.success && isVisionCapableModel(activeModel)) {
         const dataUri = att.content.startsWith("data:")
           ? att.content
           : `data:${att.type || "image/png"};base64,${att.content}`;

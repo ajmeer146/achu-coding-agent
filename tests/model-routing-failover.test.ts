@@ -6,7 +6,7 @@ import { sanitizeUserFacingError } from "../src/utils/error-sanitizer.js";
 describe("Phase 5 — Primary / Fallback Model Failover and Routing Specification", () => {
   // Test 1: Canonical model declarations
   test("1. Canonical model IDs are correctly exported", () => {
-    assert.equal(PRIMARY_MODEL, "minimaxai/minimax-m3.1-flash");
+    assert.equal(PRIMARY_MODEL, "nvidia/nemotron-3.5-super-vl-120b-a12b");
     assert.equal(FALLBACK_MODEL, "nvidia/nemotron-3.5-lightning-30b-a3b");
     assert.equal(DEFAULT_MODEL, PRIMARY_MODEL);
   });

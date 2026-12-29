@@ -2995,7 +2995,7 @@ async function callModelWithRetry(
       // If turn stream timeout fired, throw AbortError with configured timeout identification
       if (turnAbortController.signal.aborted) {
         const timeoutErr: any = new Error(
-          `Request timeout after ${requestTimeoutMs}ms: ${model} stream exceeded turn deadline`
+          `Request timeout after ${requestTimeoutMs}ms: AI stream exceeded turn deadline`
         );
         timeoutErr.name = "AbortError";
         timeoutErr.code = "TIMEOUT";
@@ -3005,7 +3005,7 @@ async function callModelWithRetry(
       // Prevent empty response caused by timeout or stream failure from being treated as successful output
       if (!accumulatedContent && Object.keys(toolCallAccumulator).length === 0) {
         const emptyErr: any = new Error(
-          `Empty response received from ${model}: 0 content tokens and 0 tool calls`
+          `Empty response received from AI service: 0 content tokens and 0 tool calls`
         );
         emptyErr.name = "EmptyResponseError";
         throw emptyErr;
@@ -3064,7 +3064,7 @@ async function callModelWithRetry(
 
 async function callModel(client: OpenAI, model: string, messages: ChatMessage[]): Promise<{ content: string; toolCalls: ToolCall[]; modelUsed?: string }> {
   try {
-    console.log(chalk.gray(`[AI Service] Model request dispatched: ${model}`));
+    console.log(chalk.gray('[AI Service] Request dispatched.'));
     const res = await callModelWithRetry(client, model, messages);
     return { ...res, modelUsed: model };
   } catch (err: any) {
@@ -3123,9 +3123,9 @@ async function callModel(client: OpenAI, model: string, messages: ChatMessage[])
         errorCategory = "network error";
       }
 
-      console.log(chalk.yellow(`[AI Service] Primary model (${model}) encountered ${errorCategory}. Failing over to verified fallback model (${FALLBACK_MODEL})...`));
+      console.log(chalk.yellow(`[AI Service] Retrying after ${errorCategory}.`));
       const fallbackRes = await callModelWithRetry(client, FALLBACK_MODEL, messages);
-      console.log(chalk.green(`[AI Service] Turn successfully completed by fallback model: ${FALLBACK_MODEL}`));
+      console.log(chalk.green('[AI Service] Turn completed.'));
       return { ...fallbackRes, modelUsed: FALLBACK_MODEL };
     }
     throw new Error(sanitizeUserFacingError(err?.message));
@@ -4417,7 +4417,7 @@ export async function runAgent(
 
   const config = getModelConfig();
   let activeModel = config.name;
-  console.log(chalk.cyan(`[AI Service] Active primary model: ${config.name} (fallback: ${FALLBACK_MODEL})`));
+  console.log(chalk.cyan('[AI Service] Ready.'));
   const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, timeout: DEFAULT_NVIDIA_REQUEST_TIMEOUT_MS });
   const workspaceRoot = process.env.WORKSPACE_ROOT || process.cwd();
   const workspace = new Workspace(workspaceRoot);

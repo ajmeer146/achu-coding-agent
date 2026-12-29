@@ -21,6 +21,7 @@ import { getAppRuntime, isUrlServing, isProcessAlive, ensureAppServer, clearAppR
 import { createSessionManager } from "./session/session-manager.js";
 import { SessionData, SessionMetadata } from "./session/session-types.js";
 import { sanitizeUserFacingError } from "./utils/error-sanitizer.js";
+import { outputFilter } from './utils/public-output.js';
 import { resolveAgentPackageVersion } from "./utils/package-version.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1690,12 +1691,15 @@ async function runAgentWithWorkspace(
     broadcastToAll({ type: "session_status", sessionId, status: "RUNNING" });
   }
 
-  child.stdout.on("data", (data: Buffer) => {
-    const text = data.toString();
+  const stdoutFilter = outputFilter();
+  const stderrFilter = outputFilter();
+  function onOutput(data?: Buffer) {
+    const text = stdoutFilter(data);
+    if (!text) return;
     stdoutBuffer += text;
     taskRecord.outputBuffer += text;
     taskRecord.outputEvents.push({ stream: "stdout", content: text, timestamp: Date.now() });
-    console.log(`[run_task] stdout chunk (${text.length} chars): ${text.slice(0, 200).replace(/\n/g, "\\n")}`);
+    console.log(`[run_task] stdout chunk (${text.length} chars)`);
     broadcastToAll({ type: "agent_output", taskId, stream: "stdout", content: text, sessionId, workspaceRoot: client.workspaceRoot || workspaceRoot });
     const m = text.match(/App started and ready at\s+(https?:\/\/[^\s"']+)/i);
     if (m?.[1]) {
@@ -1724,14 +1728,17 @@ async function runAgentWithWorkspace(
         } catch {}
       }
     }
-  });
+  }
+  child.stdout.on('data', onOutput);
+  child.stdout.once('end', () => onOutput());
 
-  child.stderr.on("data", (data: Buffer) => {
-    const text = data.toString();
+  function onErrorOutput(data?: Buffer) {
+    const text = stderrFilter(data);
+    if (!text) return;
     stderrBuffer += text;
     taskRecord.outputBuffer += text;
     taskRecord.outputEvents.push({ stream: "stderr", content: text, timestamp: Date.now() });
-    console.log(`[run_task] stderr chunk (${text.length} chars): ${text.slice(0, 200).replace(/\n/g, "\\n")}`);
+    console.log(`[run_task] stderr chunk (${text.length} chars)`);
     broadcastToAll({ type: "agent_output", taskId, stream: "stderr", content: text, sessionId, workspaceRoot: client.workspaceRoot || workspaceRoot });
     const m = text.match(/App started and ready at\s+(https?:\/\/[^\s"']+)/i);
     if (m?.[1]) {
@@ -1742,7 +1749,9 @@ async function runAgentWithWorkspace(
       taskRecord.appUrl = null;
       broadcastToAll({ type: "app_url", url: null, taskId, sessionId, workspaceRoot: client.workspaceRoot || workspaceRoot });
     }
-  });
+  }
+  child.stderr.on('data', onErrorOutput);
+  child.stderr.once('end', () => onErrorOutput());
 
   child.on("error", async (err) => {
     console.error(`[run_task] Child process 'error' event: ${err.message}`, err);
