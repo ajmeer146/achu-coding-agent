@@ -759,6 +759,7 @@ export function buildWebsiteQualityGuidance(
 Source: ${WEBSITE_DESIGN_GUIDE_SOURCE_FILE} (sha256 ${WEBSITE_DESIGN_GUIDE_SOURCE_SHA256})
 Detected website category: ${label}
 Respect existing user designs. On new builds, define a coherent visual hierarchy around the actual product and one primary action. Reuse typography, spacing and color tokens. Avoid generic filler, invented metrics and repeated decorative cards.
+Even for a short brief, pick a product-specific visual motif and repeat it sparingly. Choose one memorable composition: a cropped editorial image, a custom illustration, or an interactive product demonstration. Use one strong ink, a calm surface and two related vivid accents where suitable. Vary section rhythms. Keep the headline, action and focal visual legible on a phone. Make the main interaction visibly change content. User style and assets take precedence.
 Deliver one working path first. Verify the main action and its resulting state, keyboard access and narrow screens before polishing secondary pages. Use targeted edits, preserve user files, fix concrete failures and rerun checks. Never publish without approval.
 
 This standard is MANDATORY for this website task. Apply every applicable item. Do not substitute a generic template or a handful of design tips for this checklist.

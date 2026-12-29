@@ -14,7 +14,7 @@ import { editFile, isEditContextMismatchError } from "./tools/edit-file.js";
 import { listDirectory } from "./tools/list-directory.js";
 import { createFile } from "./tools/create-file.js";
 import { runCommand } from "./tools/terminal.js";
-import { isUITask, generateDesignSpec, formatDesignSpecForPrompt, type DesignSpec } from "./tools/design-planner.js";
+import { isUITask, shortSiteBrief, visualConcept, generateDesignSpec, formatDesignSpecForPrompt, type DesignSpec } from "./tools/design-planner.js";
 import { getDesignReferenceForDirection, formatDesignReference } from "./quality/design-references.js";
 import { searchImages, downloadAndValidateImage, provisionVisualAssets, repairBrokenImage, type ImageAssetManifest } from "./tools/image-intelligence.js";
 import {
@@ -1093,7 +1093,7 @@ export function initializePlan(task: string, existingProjectInfo?: { hasProject:
 
   const appTargets = 'portfolio|landing page|dashboard|website|web app|webapp|full stack|todo app|react app|component library|site|page|application|ecommerce|e-commerce|storefront|store|shop';
   const hasAppBuild = new RegExp(`\\b(build|scaffold|setup)\\b[^\\n.!?]*\\b(?:${appTargets})\\b`, 'i').test(lowerTask);
-  const hasAppCreate = new RegExp(`\\b(create|generate)\\b[^\\n.!?]*\\b(?:${appTargets})\\b`, 'i').test(lowerTask);
+  const hasAppCreate = shortSiteBrief(task) || new RegExp(`\\b(create|generate)\\b[^\\n.!?]*\\b(?:${appTargets})\\b`, 'i').test(lowerTask);
   const hasAppAdd = new RegExp(`add\\s+(a|an)\\s+(?:landing page|page|component|feature|route|view)`, 'i').test(lowerTask);
   const hasAppAddFlexible = /add\s+(an?\s+\w+\s+)?(page|component|feature|route|view)/.test(lowerTask);
   // A logic bug fix backed by an explicit test command is not a UI/app modification,
@@ -1259,7 +1259,7 @@ const hasCRUD = /\b(create.*read.*update.*delete|crud|list.*create|add.*edit.*de
           } else {
             if (!hasTestCreation) {
               const hasVisualAssetsIntent = /\b(automotive|automobile|automobiles|cars?\b|vehicles?\b|sports\s*cars?|supercars?|dealership|real\s*estate|villas?\b|restaurant|dining|food|dishes|luxury|watch|timepiece|photography|photos?|images?|gallery)\b/i.test(lowerTask);
-              if (hasVisualAssetsIntent && !hasSimilarStep("provision_images", "image")) {
+              if (hasVisualAssetsIntent && !visualConcept(task) && !hasSimilarStep("provision_images", "image")) {
                 addStep("Provision authentic photographic assets and image manifest", "provision_images");
               }
               if (!hasSimilarStep("create_file", "index.html")) addStep("Create index.html", "create_file", "index.html");
@@ -2349,14 +2349,15 @@ TASK CLASSIFICATION & SCOPE:
 - Mode: ${taskScope.classification.toUpperCase()} (${taskScope.reason})
 ${taskScope.isTargetedEdit ? `- TARGETED EDIT SCOPE: Make the smallest necessary source-code change for the requested edit. Preserve surrounding code, comments, imports, and unrelated components. DO NOT rewrite entire files when a targeted patch suffices.\n` : ''}${taskScope.targetFiles.length > 0 ? `- Scoped Target Files: ${taskScope.targetFiles.join(", ")}\n` : ''}` : '';
 
-  const manifestSection = imageManifest && imageManifest.assets && imageManifest.assets.length > 0
+  const verifiedImages = imageManifest?.assets?.filter(a => a.validationStatus === "verified") ?? [];
+  const manifestSection = verifiedImages.length > 0
     ? `\n**VERIFIED REAL PHOTOGRAPHY ASSETS READY IN WORKSPACE (USE THESE EXACT BROWSER PATHS IN <img> TAGS):**\n` +
-      imageManifest.assets.map((a, i) => `  ${i + 1}. [${a.slot.toUpperCase()}] ${a.subject}:
+      verifiedImages.map((a, i) => `  ${i + 1}. [${a.slot.toUpperCase()}] ${a.subject}:
      - Browser URL: "${a.browserUrl}"
      - Suggested alt text: "${a.title}"
      - Dimensions: ${a.width}x${a.height}`).join("\n") +
       `\n\n* ASSET INTEGRATION RULES (STRICT):\n` +
-      `  1. Use the exact relative paths above in your HTML <img> tags or React JSX (e.g. <img src="${imageManifest.assets[0]?.browserUrl || 'images/hero.jpg'}" alt="${imageManifest.assets[0]?.title || 'Vehicle photography'}">).\n` +
+      `  1. Use the exact relative paths above in your HTML <img> tags or React JSX (e.g. <img src="${verifiedImages[0]?.browserUrl || 'images/hero.jpg'}" alt="${verifiedImages[0]?.title || 'Vehicle photography'}">).\n` +
       `  2. NEVER use fictitious unverified paths like "/images/sports-car-1.jpg".\n` +
       `  3. NEVER use placeholder alt text like "Sports car model 1", "Sports car model 2", or "product placeholder".\n` +
       `  4. Always ensure every <img> element has "max-width: 100%; height: auto; display: block;" or container dimensions so images never overflow their cards.\n`
@@ -2765,7 +2766,13 @@ export function buildInitialSystemPrompt(
   designSpec?: DesignSpec | null,
   imageManifest?: ImageAssetManifest | null
 ): string {
-  const websiteQualityGuidance = buildWebsiteQualityGuidance(
+  const illustration = designSpec && visualConcept(task);
+  const websiteQualityGuidance = illustration ? [
+    "WEBSITE QUALITY STANDARD — use the user brief first. Build the actual requested experience.",
+    "Compose the first screen around a single oversized product illustration. Draw detailed inline SVG in index.html. Use accessible titles, fluid viewBox scaling, and meaningful silhouettes. No stock search or external imagery for this illustration.",
+    "Write markup, styles and interactions in their planned files. Keep each call focused. Use system fallback fonts. Verify the main action changes state and check navigation, contrast, mobile layout and keyboard input.",
+    ...designSpec.qualityChecklist.filter(item => item.priority === "P0").map(item => item.requirement),
+  ].join("\n") : buildWebsiteQualityGuidance(
     task,
     designSpec?.productType ?? null
   );
@@ -2785,7 +2792,7 @@ export function buildInitialSystemPrompt(
     taskScope,
     designSpec,
     websiteQualityGuidance,
-    manifest
+    illustration ? null : manifest
   );
 }
 
@@ -3095,10 +3102,14 @@ async function callModelWithRetry(
   throw new Error(sanitizeUserFacingError(lastError?.message || "AI service request failed"));
 }
 
-export async function callModel(client: OpenAI, model: string, messages: ChatMessage[]): Promise<{ content: string; toolCalls: ToolCall[]; modelUsed?: string }> {
+export async function callModel(client: OpenAI, model: string, messages: ChatMessage[], writingSite = false): Promise<{ content: string; toolCalls: ToolCall[]; modelUsed?: string }> {
+  // Long CSS/SVG streams need more time than short discovery turns. Honour configured limits.
+  const writeBudget = process.env.NVIDIA_REQUEST_TIMEOUT_MS || process.env.ACHU_AGENT_REQUEST_TIMEOUT_MS
+    ? DEFAULT_NVIDIA_REQUEST_TIMEOUT_MS : 90000;
   try {
     console.log(chalk.gray('[AI Service] Request dispatched.'));
     const res = await callModelWithRetry(client, model, messages,
+      writingSite ? { maxRetries: 0, requestTimeoutMs: writeBudget } :
       model === "z-ai/glm-5.3-flash" || model === FALLBACK_MODEL
         ? { maxRetries: 0, requestTimeoutMs: Math.min(DEFAULT_NVIDIA_REQUEST_TIMEOUT_MS, 35000) } : undefined);
     return { ...res, modelUsed: model };
@@ -4371,6 +4382,15 @@ export async function executeTool(workspace: Workspace, toolCall: ToolCall, stat
       return `Tool error: Invalid arguments for ${toolName}: ${parsed.error.issues.map((e: any) => `${e.path.join('.')}: ${e.message}`).join(', ')}`;
     }
     args = parsed.data;
+    if (toolName === "create_file" || toolName === "edit_file") {
+      const file = (args as { path: string }).path;
+      if (file && path.isAbsolute(file)) {
+        const relative = path.relative(workspace.root, file);
+        if (!relative || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative))
+          return "Tool error: Use a file inside the current workspace.";
+        toolCall.function.arguments = JSON.stringify({ ...parsed.data, path: relative.split(path.sep).join("/") });
+      }
+    }
   }
   diagnostic("argument_validation_passed", { argumentKeys: Object.keys((args as Record<string, unknown>) || {}).sort() });
   diagnostic("execution_started");
@@ -4462,7 +4482,7 @@ export async function runAgent(
 
   const config = getModelConfig();
   // Retain explicitly configured models, multimodal turns and non-web tasks.
-  const website = isWebsiteQualityTask(task) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
+  const website = (isWebsiteQualityTask(task) || shortSiteBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
   let activeModel = config.name;
   if (website && config.name === PRIMARY_MODEL && config.baseURL === "https://integrate.api.nvidia.com/v1") {
     activeModel = websiteModel(task);
@@ -4869,7 +4889,10 @@ export async function runAgent(
 
     let response: { content: string; toolCalls: ToolCall[]; modelUsed?: string };
     try {
-      response = await callModel(client, activeModel, messages);
+      const writingSite = website && activeTool === "create_file" && activeStep?.target && state.phase !== "recover";
+      const turn = writingSite ? [...messages, {role: "user" as const, content: "Current planned file: " + activeStep.target + ". If the workspace was inspected and the file is absent, create it now. Keep CSS and JS in their own planned files. Do not repeat discovery."}] : messages;
+      if (writingSite) response = await callModel(client, activeModel, turn, true);
+      else response = await callModel(client, activeModel, messages);
       if (response.modelUsed && response.modelUsed !== activeModel) {
         activeModel = response.modelUsed;
       }

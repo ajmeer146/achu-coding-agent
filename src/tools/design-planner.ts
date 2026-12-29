@@ -1034,9 +1034,39 @@ export function buildRequiredVisualAssets(productType: ProductType, task: string
 // 7. generateDesignSpec — compose the full spec
 // ---------------------------------------------------------------------------
 
+// Prefer product illustration over stock photos of unrelated products.
+export function visualConcept(task: string): {
+  direction: DesignDirection;
+  palette: [string, string, string, string];
+  composition: string;
+  sections: string[];
+} | null {
+  task = task.split("\n\nVerification suggestion within the requested scope only:")[0];
+  if (/\b(photo(?:graphy|graphs?|s|realistic)?|images?|pictures?|existing|uploaded|provided|dashboard|login|admin|analytics|backend|api|game)\b/i.test(task)) return null;
+  if (/\b(ice[ -]?cream|gelato|desserts?|cupcakes?|donuts?|doughnuts?|candy|popsicles?)\b|ஐஸ்கிரீம்/i.test(task)) return {
+    direction: "playful_colorful", palette: ["#FFF5DB", "#381734", "#AC1453", "#FFC8DD"],
+    composition: "Playful confectionery packaging. Pair a short chunky headline with a large original inline SVG of the actual dessert. Draw layers, texture, highlights and a contact shadow. Repeat a scalloped motif once. Give each flavour its own colour and make selection update the featured illustration and description.",
+    sections: ["Wordmark and anchor navigation", "Product hero", "Interactive flavour menu", "Visit or contact", "Footer"],
+  };
+  if (/\b(coffee|bakery|pastry|croissants?|tea shop|cafe|patisserie)\b/i.test(task)) return {
+    direction: "warm_organic", palette: ["#FFF4DE", "#381B10", "#913618", "#F3C773"],
+    composition: "Independent neighbourhood cafe. Oversized editorial serif, asymmetric cream and ochre panels, hand-drawn inline SVG of the signature product with tactile linework. Use a typeset menu with functional category filters.",
+    sections: ["Wordmark", "Signature product", "Filterable menu", "Visit", "Footer"],
+  };
+  if (/\b(florists?|flower shop|plant shop|plant nursery|botanical|houseplants?)\b/i.test(task)) return {
+    direction: "warm_organic", palette: ["#F4F5DC", "#103631", "#135B46", "#FBC1A2"],
+    composition: "Botanical print catalogue. Tall serif type next to an original layered inline SVG with overlapping leaves, stems and fine veins. Alternate large specimens with compact labelled entries and a working care or occasion selector.",
+    sections: ["Navigation", "Featured specimen", "Collection", "Care or occasion selector", "Contact"],
+  };
+  return null;
+}
+
 export function generateDesignSpec(task: string): DesignSpec {
+  task = task.split("\n\nVerification suggestion within the requested scope only:")[0];
   const productType = analyseTaskBrief(task);
-  const direction = selectDesignDirection(productType, task);
+  const art = visualConcept(task);
+  const usePalette = art && !/\b(dark|black|light|minimal|luxury|monochrome|corporate|neutral|red|blue|green|purple|pink)\b|#[\da-f]{3,8}\b/i.test(task);
+  const direction = usePalette ? art.direction : selectDesignDirection(productType, task);
   const lower = task.toLowerCase();
   let colorScheme: ColorScheme = "dark";
   if (/\b(light\s+(theme|mode)|white\s+theme|bright\s+theme|day\s+mode)\b/.test(lower)) {
@@ -1073,7 +1103,15 @@ export function generateDesignSpec(task: string): DesignSpec {
     neon_futuristic: "Neon Futuristic — near-black, Orbitron font, purple/pink neon glow effects",
   };
 
-  const visualAssets = buildRequiredVisualAssets(productType, task);
+  const visualAssets = art ? [] : buildRequiredVisualAssets(productType, task);
+  if (usePalette) {
+    const [paper, ink, accent, highlight] = art.palette;
+    Object.assign(tokens, {
+      bgPrimary: paper, bgSurface: highlight, textPrimary: ink, accentPrimary: accent,
+      accentHover: ink, gradientHero: paper, gradientAccent: accent,
+      borderSubtle: ink + "24", shadowCard: "0 10px 28px " + ink + "12",
+    });
+  }
 
   return {
     productType,
@@ -1082,8 +1120,8 @@ export function generateDesignSpec(task: string): DesignSpec {
     tokens,
     typography,
     spacing,
-    visualSummary: directionLabels[direction],
-    expectedSections,
+    visualSummary: art ? art.composition : directionLabels[direction],
+    expectedSections: art && !/\b(cart|checkout|ecommerce|e-commerce|delivery|online store)\b/i.test(task) ? art.sections : expectedSections,
     useAnimations: true,
     qualityGuideVersion: WEBSITE_DESIGN_GUIDE_VERSION,
     principlesVersion: WEBSITE_50_PRINCIPLES_VERSION,
@@ -1172,7 +1210,16 @@ ${assetsSection}
 // 9. isUITask — detect whether a task involves UI work
 // ---------------------------------------------------------------------------
 
+export function shortSiteBrief(task: string): boolean {
+  const brief = task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
+  return brief.length < 120 && /\b(website|portfolio|landing page|storefront)\b|இணையதளம்|வலைத்தளம்/i.test(brief)
+    && !/\b(test|fix|debug|review|explain|audit|delete|deploy|check|why|how|edit|change|update|existing|remove|don't|do not|no|stop|open|inspect)\b|[?]/i.test(brief)
+    && (/\b(pannu|kudu|uruvakku|build|design|make|create|generate)\b|உருவாக்கு/i.test(brief) ||
+      /^[\w &'-]+ (website|portfolio|landing page|storefront)$/i.test(brief));
+}
+
 export function isUITask(task: string): boolean {
+  if (shortSiteBrief(task)) return true;
   return /\b(build|create|design|make|scaffold|generate|implement|add)\b.*\b(website|web\s*app|landing\s*page|landing|page|portfolio|dashboard|login|sign[\s-]?up|site|app\b|ui\b|frontend|interface|hero|navbar|header|footer|section|component|form|game|experience|canvas|scene|3d|2d)\b/i
     .test(task);
 }
