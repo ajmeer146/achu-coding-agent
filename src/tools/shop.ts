@@ -42,14 +42,16 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
   const draft = renderShop(kind,brand,copy);
   preview?.(inlinePreview(draft));
   try {
-    const res=await client.chat.completions.create({model, messages:[{role:"user",content:text+"\nWrite only JSON website copy. Shape: {artwork:{sky:hex colour string, motif:SVG path string},headline:string (2-5 words, max 40 chars),intro:string (max 110 chars),items:[{name:string (max 28 chars),note:string (max 78 chars)}]}. Exactly 3 different real "+(kind==="leaf"?"houseplants with care tips":"menu items with ingredient descriptions")+" in rose, green, golden order. Design an original decorative background icon for this brand. Use a pastel sky colour and one simple closed path inside a 48 by 48 viewBox using M L Q C Z commands and numbers only. No markup in artwork. No HTML, brand claims, prices or statistics."}],max_tokens:480,temperature:0.5},{maxRetries:0,timeout:14000});
+    const res=await client.chat.completions.create({model, messages:[{role:"user",content:text+"\nWrite only JSON website copy. Shape: {artwork:{sky:hex colour string, motif:SVG path string},headline:string (2-5 words, max 40 chars),intro:string (max 110 chars),items:[{name:string (max 28 chars),note:string (max 78 chars)}]}. Exactly 3 different real "+(kind==="leaf"?"houseplants with care tips":"menu items with ingredient descriptions")+" in rose, green, golden order. Design an original decorative background icon for this brand. Use a pastel sky colour and one simple closed path inside a 48 by 48 viewBox using M L Q C Z commands and numbers only. No markup in artwork. No HTML, brand claims, prices or statistics."}],max_tokens:700,temperature:0.45,...(model.includes("nemotron")?{reasoning_effort:"low" as const}:{}),response_format:{type:"json_object"}},{maxRetries:0,timeout:20000});
     const choice=res.choices[0];
     if(choice?.finish_reason==="content_filter") throw new Error("Filtered");
-    copy=collection.parse(JSON.parse((choice.message.content||"").replace(/^```(?:json)?|```$/gi,"").trim()));
+    const raw=JSON.parse((choice.message.content||"").trim().replace(/^```(?:json)?|```$/gi,"").trim());
+    const art=collection.safeParse(raw);
+    copy=art.success ? art.data : collection.parse({...raw,artwork:undefined});
     console.log("[Shop] Validated model copy");
   } catch(error:any) {
     if(error?.message==="Filtered" || error?.status===400 || error?.name==="CancelledError") throw error;
-    console.log("[Shop] Using editable sample copy");
+    console.log("[Shop] Using editable sample copy",error?.status || error?.name);
   }
   const files = renderShop(kind,brand,copy);
   if (copy.artwork) {
@@ -70,7 +72,7 @@ function pages(files: ReturnType<typeof renderShop>,kind:string,brand:string,cop
   const menu=kind==="leaf"?"Collection":"Menu";
   const intro=home.slice(home.indexOf("<main>"),home.indexOf("</main>")+7);
   const nav=[["index","Home"],["menu",menu],["about","About"],["gallery","Gallery"],["contact","Contact"]];
-  const art=home.slice(home.indexOf("<svg"),home.indexOf("</svg><figcaption>")+6);
+  const art=home.slice(home.indexOf("<svg"),home.indexOf("<figcaption"));
   const cards=copy.items.map((item,i)=>{
     const palette=[["#ff91ac","#c82562"],["#8bd9a1","#246c42"],["#ffbe54","#b75817"]][i];
     return `<figure style="--tone:${palette[0]};--deep:${palette[1]}">${art.replaceAll("shade","shade"+i).replaceAll("spark","spark"+i).replaceAll("grid","grid"+i)}<figcaption>${item.name}</figcaption><p>${item.note}</p><a href="menu.html?pick=${i}#menu">Choose ${item.name} ↗</a></figure>`;
