@@ -251,6 +251,9 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
         attachments: payload.attachments,
         planOnly: payload.planOnly,
         approvedPlan: payload.approvedPlan,
+        onPreview: html => {
+          if (Buffer.byteLength(html,"utf8") <= 18000) safeMetadataSet("previewHtml",html);
+        },
         onProgress: (stepNum, stepName, log) => {
           safeMetadataSet("step", stepNum);
           safeMetadataSet("stepName", stepName);

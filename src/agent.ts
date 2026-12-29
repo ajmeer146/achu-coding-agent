@@ -15,7 +15,7 @@ import { listDirectory } from "./tools/list-directory.js";
 import { createFile } from "./tools/create-file.js";
 import { runCommand } from "./tools/terminal.js";
 import { isUITask, shortSiteBrief, visualConcept, generateDesignSpec, formatDesignSpecForPrompt, type DesignSpec } from "./tools/design-planner.js";
-import { shopBrief, composeShop } from "./tools/shop.js";
+import { shopBrief, composeShop, inlinePreview } from "./tools/shop.js";
 import { getDesignReferenceForDirection, formatDesignReference } from "./quality/design-references.js";
 import { searchImages, downloadAndValidateImage, provisionVisualAssets, repairBrokenImage, type ImageAssetManifest } from "./tools/image-intelligence.js";
 import {
@@ -4474,6 +4474,7 @@ export async function runAgent(
     maxSteps?: number;
     maxRecoveryAttempts?: number;
     onProgress?: (step: number, stepName: string, log?: string) => void;
+    onPreview?: (html: string) => void;
     attachments?: AgentAttachment[];
     planOnly?: boolean;
     approvedPlan?: PlanStep[];
@@ -4758,10 +4759,20 @@ export async function runAgent(
   console.log(chalk.cyan(`[50 Principles] ${principlesEval.summary}`));
 
   const MAX_MESSAGE_HISTORY = 60;
-  const brief = website && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
+  const brief = website && !sessionState && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
     fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name))
     ? shopBrief(task) : null;
-  let shopFiles: Awaited<ReturnType<typeof composeShop>> | undefined;
+  const pages = ["index.html","styles.css","script.js"];
+  if (brief?.multi) pages.push("menu.html","about.html","gallery.html","contact.html");
+  if (brief) {
+    const steps = ["list_directory", ...pages, "start_app","open_browser","browser_verify","close_browser","stop_app"];
+    state.currentPlan = steps.map((name,i)=>({
+      id:String(i+1),status:i===0?"running":"pending",description:pages.includes(name)?"Create "+name:name,
+      toolType:pages.includes(name)?"create_file":name,target:pages.includes(name)?name:undefined,
+      dependsOn:i?[String(i)]:[]
+    }));
+  }
+  let shopFiles: Record<string,string> | undefined;
   const dispatched = new Set<string>();
 
   let rawAttachments = options?.attachments;
@@ -4899,13 +4910,13 @@ export async function runAgent(
       const turn = writingSite ? [...messages, {role: "user" as const, content: "Current planned file: " + activeStep.target + ". If the workspace was inspected and the file is absent, create it now. Keep CSS and JS in their own planned files. Do not repeat discovery."}] : messages;
       if (brief && activeStep && activeTool && state.phase !== "recover" && !dispatched.has(activeStep.id)
           && ["list_directory","create_file","start_app","open_browser","browser_verify","close_browser","stop_app"].includes(activeTool)
-          && (activeTool !== "create_file" || ["index.html","styles.css","script.js"].includes(activeStep.target || ""))) {
+          && (activeTool !== "create_file" || pages.includes(activeStep.target || ""))) {
         dispatched.add(activeStep.id);
         let args: Record<string, unknown> = {};
         if (activeTool === "list_directory") args = {directoryPath:"."};
         if (activeTool === "create_file") {
-          shopFiles ??= await composeShop(client, activeModel, brief);
-          args = {path: activeStep.target, content: shopFiles[activeStep.target as keyof typeof shopFiles]};
+          shopFiles ??= await composeShop(client, activeModel, brief, options?.onPreview);
+          args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
         }
         if (activeTool === "browser_verify") args = {targets:[{type:"text",text:brief.brand,required:true}]};
         response = {content:"",toolCalls:[{id:"shop_"+step,type:"function",function:{name:activeTool,arguments:JSON.stringify(args)}}]};
@@ -5048,6 +5059,14 @@ export async function runAgent(
       const taskIdentity = getTaskIdentity(toolCall);
       state.stepsTaken.set(taskIdentity, (state.stepsTaken.get(taskIdentity) || 0) + 1);
       if (!isToolResultFailure(toolCall.function.name, result)) {
+        if (options?.onPreview && website && !existingProjectInfo.hasProject && toolName === "create_file" &&
+          ["index.html","styles.css"].includes(toolTarget)) {
+          try {
+            const html = await workspace.read("index.html");
+            const css = await workspace.read("styles.css").catch(()=>"");
+            options.onPreview(inlinePreview({"index.html":html,"styles.css":css}));
+          } catch { /* CSS may be created first. */ }
+        }
         state.completedTasks.add(taskIdentity);
         if (toolName === "edit_file" || toolName === "create_file") {
           // Edits invalidate previous verification to guarantee freshness

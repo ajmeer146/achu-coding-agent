@@ -49,6 +49,49 @@ test("short requests use relevant artwork even with server verification notes",(
   assert.doesNotMatch(prompt,/hero-workspace\.jpg|headphones\.jpg/);
 });
 
+test("five page coffee shop has working routes, AI artwork, menu state and a downloadable enquiry",async()=>{
+  const brief=shopBrief("Build a premium multi-page coffee shop website called Ember");
+  assert.ok(brief);
+  const copy={artwork:{sky:"#ffcc44",motif:"M0 0L42 42L0 42Z"},headline:"Take a break",intro:"A cup for every morning",
+    items:["Rose","Mint","Hazelnut"].map(name=>({name,note:name+" with coffee"}))};
+  const client={chat:{completions:{create:async()=>({choices:[{message:{content:JSON.stringify(copy)}}]})}}};
+  let draft="";
+  const files:Record<string,string>=await composeShop(client as any,"fixture",brief,h=>{draft=h});
+  assert.ok(draft.includes("<style>")&&!draft.includes("<script"));
+  assert.ok(files["index.html"].includes(copy.artwork.motif));
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage();
+    const errors:string[]=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.route("**/*",route=>{
+      const key=new URL(route.request().url()).pathname.slice(1);
+      if(!Object.hasOwn(files,key))return route.abort();
+      return route.fulfill({body:files[key],contentType:key.endsWith(".css")?"text/css":key.endsWith(".js")?"application/javascript":"text/html"});
+    });
+    await page.goto("https://shop.invalid/index.html");
+    await page.locator("#add").click();
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:800});
+      for(const name of ["menu","about","gallery","contact","index"]){
+        await page.locator('nav a[href="'+name+'.html"]').click();
+        assert.equal(new URL(page.url()).pathname,"/"+name+".html");
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      }
+    }
+    await page.locator('nav a[href="gallery.html"]').click();
+    await page.locator("figure a").nth(1).click();
+    assert.equal(await page.locator("#cart").innerText(),"Cart (1)");
+    assert.match(await page.locator(".note:visible").innerText(),/Mint/);
+    await page.locator('nav a[href="contact.html"]').click();
+    await page.fill("input","Test"); await page.fill("textarea","Opening hours?");
+    const download=page.waitForEvent("download",{timeout:4000});
+    await page.locator("form button").click();
+    assert.equal((await download).suggestedFilename(),"enquiry.txt");
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close()}
+});
+
 test("independent briefs vary and explicit imagery is respected",()=>{
   const specs=["Bakery website","Plant shop website","Gelato website"].map(generateDesignSpec);
   assert.equal(new Set(specs.map(s=>s.tokens.bgPrimary)).size,3);

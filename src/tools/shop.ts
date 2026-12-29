@@ -3,17 +3,22 @@ import type OpenAI from "openai";
 
 const line = (max: number) => z.string().trim().min(2).max(max).regex(/^[^<>&{}\x00-\x1f]+$/);
 const collection = z.object({
+  artwork: z.object({
+    sky: z.string().regex(/^#[a-f0-9]{6}$/i),
+    motif: z.string().max(360).regex(/^M[MLQCSZ0-9 ,.\-]+Z$/i)
+  }).optional(),
   headline: line(40), intro: line(110),
   items: z.array(z.object({name: line(28), note: line(78)})).length(3)
 }).refine(c => new Set(c.items.map(i => i.name.toLowerCase())).size === 3);
 
 export function shopBrief(task: string) {
-  const text = task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
+  const raw = task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
+  const text = raw.replace(/\bmulti[ -]?page\s+/i,"").replace(/\s+(?:with|including) (?:home|about|menu|gallery|contact)(?:[,\s]+(?:and\s+)?(?:home|about|menu|gallery|contact))+(?: pages?)?[.!]?$/i,"");
   const match = /^(?:(?:build|make|create|design|generate)\s+)?(?:an?\s+)?(?:(?:website|landing page) for (?:an? )?)?(?:(?:colorful|colourful|artisan|premium|elegant|modern|cute|beautiful|attractive|simple|local|small) )*(ice[ -]?cream|gelato|coffee|plant|houseplant)(?: shop| store| parlou?r| cafe| nursery)?(?: website| landing page)?(?: (?:called|named) ([\p{L}0-9][\p{L}0-9 '-]{0,28}))?(?: pannu| kudu)?[.!]?$/iu.exec(text);
   if (!match || !/website|landing page/i.test(text) || /\b(with|using|and|include|plus)\b/i.test(text)) return null;
   const kind: keyof typeof catalog = /plant/i.test(match[1]) ? "leaf" : /coffee/i.test(match[1]) ? "cup" : "cone";
   const brand = match[2]?.trim() || {leaf:"Frond",cup:"Daybreak",cone:"Swirl"}[kind];
-  return {kind, brand, text};
+  return {kind, brand, text, multi: !/landing page|single[ -]?page/i.test(raw)};
 }
 
 const catalog = {
@@ -31,11 +36,13 @@ const catalog = {
     {name:"Golden philodendron",note:"Give this climber filtered light and a support pole."}]}
 };
 
-export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>) {
+export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void) {
   const {kind,brand,text}=brief;
-  let copy = catalog[kind];
+  let copy: z.infer<typeof collection> = catalog[kind];
+  const draft = renderShop(kind,brand,copy);
+  preview?.(inlinePreview(draft));
   try {
-    const res=await client.chat.completions.create({model, messages:[{role:"user",content:text+"\nWrite only JSON website copy. Shape: {headline:string (2-5 words, max 40 chars),intro:string (max 110 chars),items:[{name:string (max 28 chars),note:string (max 78 chars)}]}. Exactly 3 different real "+(kind==="leaf"?"houseplants with care tips":"menu items with ingredient descriptions")+" in rose, green, golden order. No HTML, brand claims, prices or statistics."}],max_tokens:480,temperature:0.5},{maxRetries:0,timeout:14000});
+    const res=await client.chat.completions.create({model, messages:[{role:"user",content:text+"\nWrite only JSON website copy. Shape: {artwork:{sky:hex colour string, motif:SVG path string},headline:string (2-5 words, max 40 chars),intro:string (max 110 chars),items:[{name:string (max 28 chars),note:string (max 78 chars)}]}. Exactly 3 different real "+(kind==="leaf"?"houseplants with care tips":"menu items with ingredient descriptions")+" in rose, green, golden order. Design an original decorative background icon for this brand. Use a pastel sky colour and one simple closed path inside a 48 by 48 viewBox using M L Q C Z commands and numbers only. No markup in artwork. No HTML, brand claims, prices or statistics."}],max_tokens:480,temperature:0.5},{maxRetries:0,timeout:14000});
     const choice=res.choices[0];
     if(choice?.finish_reason==="content_filter") throw new Error("Filtered");
     copy=collection.parse(JSON.parse((choice.message.content||"").replace(/^```(?:json)?|```$/gi,"").trim()));
@@ -44,7 +51,70 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
     if(error?.message==="Filtered" || error?.status===400 || error?.name==="CancelledError") throw error;
     console.log("[Shop] Using editable sample copy");
   }
-  return renderShop(kind,brand,copy);
+  const files = renderShop(kind,brand,copy);
+  if (copy.artwork) {
+    const {sky,motif}=copy.artwork;
+    files["index.html"]=files["index.html"].replace('fill="var(--tone)" opacity=".34"', 'fill="'+sky+'" opacity=".62"')
+      .replace('</svg>', '<svg x="406" y="76" width="64" height="64" viewBox="0 0 48 48" aria-hidden="true"><path d="'+motif+'" fill="var(--deep)"/></svg></svg>');
+  }
+  return brief.multi ? pages(files,kind,brand,copy) : files;
+}
+
+export function inlinePreview(files:Record<string,string>) {
+  return files["index.html"].replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+    .replace(/<link[^>]+href=["'](?:\.\/)?styles\.css["'][^>]*>/i,()=>"<style>"+(files["styles.css"]||"")+"</style>");
+}
+
+function pages(files: ReturnType<typeof renderShop>,kind:string,brand:string,copy:z.infer<typeof collection>){
+  const home=files["index.html"];
+  const menu=kind==="leaf"?"Collection":"Menu";
+  const intro=home.slice(home.indexOf("<main>"),home.indexOf("</main>")+7);
+  const nav=[["index","Home"],["menu",menu],["about","About"],["gallery","Gallery"],["contact","Contact"]];
+  const art=home.slice(home.indexOf("<svg"),home.indexOf("</svg><figcaption>")+6);
+  const cards=copy.items.map((item,i)=>{
+    const palette=[["#ff91ac","#c82562"],["#8bd9a1","#246c42"],["#ffbe54","#b75817"]][i];
+    return `<figure style="--tone:${palette[0]};--deep:${palette[1]}">${art.replaceAll("shade","shade"+i).replaceAll("spark","spark"+i).replaceAll("grid","grid"+i)}<figcaption>${item.name}</figcaption><p>${item.note}</p><a href="menu.html?pick=${i}#menu">Choose ${item.name} ↗</a></figure>`;
+  }).join("");
+  const content: Record<string,string>={
+    index:intro+home.slice(home.indexOf('<section id="menu">'),home.indexOf('</body>')),
+    menu:'<section class="spread"><h1>'+menu+'</h1><div>'+cards+'</div></section>'+home.slice(home.indexOf('<section id="menu">'),home.indexOf('</body>')),
+    gallery:'<section class="spread"><h1>Gallery</h1><div>'+cards+'</div></section>',
+    about:`<main><section><small>ABOUT ${brand.toUpperCase()}</small><h1>${brand}</h1><p>${copy.intro}</p><p>${kind==="leaf"?"Find a plant that fits your space. Explore the collection for light and care notes before choosing.":"Our menu pairs familiar favourites with surprising ingredients. Start with "+copy.items[0].name+" or explore the full selection."}</p><a class="cta" href="gallery.html">Explore the gallery →</a></section><figure>${art}</figure></main>`,
+    contact:`<section class="spread"><h1>Get in touch</h1><p>Prepare a message for ${brand}. Download the draft to share it yourself.</p><form><label>Your name<input name="person" required maxlength="80"></label><label>Message<textarea name="message" required maxlength="1600"></textarea></label><button type="submit">Download enquiry</button></form></section>`
+  };
+  const output:Record<string,string>={};
+  for(const [key,label] of nav){
+    const links=nav.map(([slug,title])=>`<a href="${slug}.html"${slug===key?' aria-current="page"':""}>${title}</a>`).join("");
+    output[key+".html"]=home.slice(0,home.indexOf("<header>")).replace(/<title>.*?<\/title>/,"<title>"+brand+" · "+label+"</title>")+
+      `<header><strong>✳ ${brand}</strong><nav>${links}</nav></header>`+content[key]+"</body></html>";
+  }
+  output["styles.css"]=files["styles.css"]+`
+header,nav{flex-wrap:wrap}nav{display:flex;gap:0 clamp(12px,2vw,32px)}nav a{text-decoration:none}nav a:hover,nav a[aria-current]{text-decoration:underline}
+.spread{padding:4vw 0 6vw;width:min(90%,1200px);margin:auto;border-top:1px solid}
+.spread div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:2vw}
+.spread figure{width:100%;padding:22px;background:color-mix(in srgb,var(--tone) 20%,transparent);border-radius:24px}
+.spread svg{max-height:290px}.spread p{margin:12px auto}.spread>p{margin-left:0}
+form{max-width:520px}form input,textarea{display:block;width:100%}textarea{min-height:145px;font:inherit;border-radius:16px;padding:16px;margin-bottom:20px}
+@media(max-width:700px){header{gap:6px}nav{justify-content:space-between;width:100%}.spread figure{margin-bottom:15px}}
+@media(prefers-reduced-motion:no-preference){.spread svg{transition:transform .32s}.spread figure:hover svg{transform:rotate(-4deg) scale(1.04)}}`;
+  output["script.js"]=`if(document.querySelector("#catalog")){
+`+files["script.js"]+`
+const pick=Number(new URLSearchParams(location.search).get("pick"));if(Number.isInteger(pick)&&buttons[pick])select(pick);
+try{
+ const key=location.pathname.slice(0,location.pathname.lastIndexOf("/")+1)+"${brand.replaceAll('"','')}:cart";
+ const saved=JSON.parse(sessionStorage.getItem(key)||"null");
+ if(Array.isArray(saved)&&saved.length===cart.length&&saved.every(n=>Number.isSafeInteger(n)&&n>=0))cart.splice(0,cart.length,...saved);
+ update();
+ for(const id of ["add","clear"])el(id).addEventListener("click",()=>sessionStorage.setItem(key,JSON.stringify(cart)));
+}catch{}
+}
+document.querySelector("form")?.addEventListener("submit",e=>{
+ e.preventDefault(); const d=new FormData(e.target);
+ const link=document.createElement("a");link.download="enquiry.txt";
+ link.href=URL.createObjectURL(new Blob([d.get("person"),"\\n",d.get("message")],{type:"text/plain"}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+});`;
+  return output;
 }
 
 function renderShop(kind:string,brand:string,copy:z.infer<typeof collection>){
@@ -74,8 +144,8 @@ header,main,#menu{width:min(90%,1200px);margin:auto}header,main{display:flex;ali
 let current=0;function select(i){current=i;
  const colors=[["#ff91ac","#c82562"],["#8bd9a1","#246c42"],["#ffbe54","#b75817"]][i];
  document.body.style.setProperty("--tone",colors[0]);document.body.style.setProperty("--deep",colors[1]);
- document.querySelector("figcaption").textContent=buttons[i].textContent;
- document.querySelector("small").textContent=document.querySelector("small").textContent.replace(/^0./,"0"+(i+1));
+ const caption=document.querySelector("main figcaption");if(caption)caption.textContent=buttons[i].textContent;
+ const label=document.querySelector("small");if(label)label.textContent=label.textContent.replace(/^0./,"0"+(i+1));
  buttons.forEach((button,j)=>{button.setAttribute("aria-pressed",String(i===j));notes[j].hidden=j!==i});
 }
 buttons.forEach((button,i)=>button.addEventListener("click",()=>select(i)));select(0);
