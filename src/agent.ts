@@ -18,6 +18,7 @@ import { isUITask, generateDesignSpec, formatDesignSpecForPrompt, type DesignSpe
 import { getDesignReferenceForDirection, formatDesignReference } from "./quality/design-references.js";
 import { searchImages, downloadAndValidateImage, provisionVisualAssets, repairBrokenImage, type ImageAssetManifest } from "./tools/image-intelligence.js";
 import {
+  isWebsiteQualityTask,
   buildWebsiteQualityGuidance,
   evaluateWebsiteQuality,
   evaluatePrinciplesApplicability,
@@ -276,7 +277,7 @@ interface VisualQualityReport {
   warnings: LayoutDefect[];
 }
 
-async function runVisualQualityChecks(session: BrowserSession, baseUrl: string): Promise<VisualQualityReport | null> {
+export async function runVisualQualityChecks(session: BrowserSession, baseUrl: string): Promise<VisualQualityReport | null> {
   try {
     const navResult = await session.navigate(baseUrl);
     if (!navResult.success) return null;
@@ -312,6 +313,9 @@ async function runVisualQualityChecks(session: BrowserSession, baseUrl: string):
     }
     try { await session.setViewport("desktop"); } catch { /* viewport reset is best-effort */ }
 
+    // Don't certify a responsive site when Playwright silently skipped a device class.
+    if (![mobileViewports, tabletViewports, desktopViewports].every(group =>
+      group.some(v => viewports[`${v.width}x${v.height}`]))) return null;
     const allDefects = Object.values(viewports).flatMap(a => a.defects);
     return {
       viewports,
@@ -2785,6 +2789,32 @@ export function buildInitialSystemPrompt(
   );
 }
 
+export function websiteModel(task: string): string {
+  return /full[ -]?stack|database|authentica|postgres|checkout|backend|multi[ -]?page|\bapi\b/i.test(task)
+    ? "z-ai/glm-5.3-flash" : FALLBACK_MODEL;
+}
+
+function checkFinish(reason: unknown) {
+  if (reason === "content_filter") throw new Error("Provider declined this request.");
+  if (reason === "length") throw Object.assign(new Error("Incomplete model response"), { name:"EmptyResponseError" });
+}
+
+function validateTurn(content: string, toolCalls: ToolCall[]) {
+  const seen = new Set<string>();
+  const valid = toolCalls.every(call => {
+    if (!call.id || seen.has(call.id) || !AGENT_TOOLS.some(t => t.function.name === call.function?.name)) return false;
+    seen.add(call.id);
+    try {
+      const args = JSON.parse(call.function.arguments);
+      return args !== null && typeof args === "object" && !Array.isArray(args);
+    } catch { return false; }
+  });
+  if (!valid || (!toolCalls.length && (!content.trim() || /^\s*<tools?>/i.test(content)))) {
+    throw Object.assign(new Error("Invalid model tool response"), { name:"EmptyResponseError" });
+  }
+  return {content, toolCalls};
+}
+
 async function callModelWithRetry(
   client: OpenAI,
   model: string,
@@ -2916,7 +2946,7 @@ async function callModelWithRetry(
       };
 
       // Set reasoning_effort to "low" for supported reasoning models to avoid multi-minute stalls
-      if (model.includes("minimax") || model.includes("nemotron")) {
+      if (model.includes("minimax") || model.includes("nemotron") || model.includes("gpt-oss")) {
         requestPayload.reasoning_effort = "low";
       }
 
@@ -2951,6 +2981,7 @@ async function callModelWithRetry(
         clearTimeout(turnTimer);
         // Graceful fallback: the provider ignored `stream: true` and returned a
         // regular (non-streaming) completion object.
+        checkFinish((stream as any)?.choices?.[0]?.finish_reason);
         const message = (stream as any)?.choices?.[0]?.message;
         const content: string = message?.content ?? "";
         if (content) {
@@ -2960,11 +2991,12 @@ async function callModelWithRetry(
         }
         const toolCalls = (message?.tool_calls ?? []) as unknown as ToolCall[];
         console.log(chalk.gray('[TIMING] Full response received after ' + (Date.now() - requestStart) + 'ms, content=' + accumulatedContent.length + ' chars, tools=' + toolCalls.length));
-        return { content: accumulatedContent, toolCalls };
+        return validateTurn(accumulatedContent, toolCalls);
       }
 
       try {
         for await (const chunk of stream as any) {
+          checkFinish(chunk?.choices?.[0]?.finish_reason);
           const contentDelta: string = chunk?.choices?.[0]?.delta?.content ?? "";
           if (contentDelta) {
             if (!firstTokenLogged) {
@@ -3016,9 +3048,10 @@ async function callModelWithRetry(
 
       console.log(chalk.gray('[TIMING] Full response received after ' + (Date.now() - requestStart) + 'ms, content=' + accumulatedContent.length + ' chars, tools=' + Object.keys(toolCallAccumulator).length));
 
-      return { content: accumulatedContent, toolCalls: Object.values(toolCallAccumulator) };
+      return validateTurn(accumulatedContent, Object.values(toolCallAccumulator));
 
     } catch (error: any) {
+      if (error?.name === "CancelledError") throw error;
       const turnTimedOut = turnAbortController?.signal?.aborted ?? false;
       const classified = classifyError(error, turnTimedOut);
 
@@ -3029,7 +3062,7 @@ async function callModelWithRetry(
 
       // Non-retriable errors - fail fast with safe user-facing message
       if (!classified.retriable) {
-        throw new Error(sanitizeUserFacingError(classified.message));
+        throw Object.assign(new Error(sanitizeUserFacingError(classified.message)), { status: error?.status });
       }
 
       // If this was the last attempt, throw sanitized error preserving error type metadata for failover
@@ -3062,10 +3095,12 @@ async function callModelWithRetry(
   throw new Error(sanitizeUserFacingError(lastError?.message || "AI service request failed"));
 }
 
-async function callModel(client: OpenAI, model: string, messages: ChatMessage[]): Promise<{ content: string; toolCalls: ToolCall[]; modelUsed?: string }> {
+export async function callModel(client: OpenAI, model: string, messages: ChatMessage[]): Promise<{ content: string; toolCalls: ToolCall[]; modelUsed?: string }> {
   try {
     console.log(chalk.gray('[AI Service] Request dispatched.'));
-    const res = await callModelWithRetry(client, model, messages);
+    const res = await callModelWithRetry(client, model, messages,
+      model === "z-ai/glm-5.3-flash" || model === FALLBACK_MODEL
+        ? { maxRetries: 0, requestTimeoutMs: Math.min(DEFAULT_NVIDIA_REQUEST_TIMEOUT_MS, 35000) } : undefined);
     return { ...res, modelUsed: model };
   } catch (err: any) {
     const errMsg = String(err?.message || "").toLowerCase();
@@ -3083,6 +3118,7 @@ async function callModel(client: OpenAI, model: string, messages: ChatMessage[])
     }
 
     const isTransientError =
+      err?.status === 429 || (err?.status >= 500 && err?.status < 600) ||
       err?.name === "AbortError" ||
       err?.name === "APIUserAbortError" ||
       err?.name === "EmptyResponseError" ||
@@ -3109,7 +3145,11 @@ async function callModel(client: OpenAI, model: string, messages: ChatMessage[])
       errMsg.includes("ehostunreach");
 
     // Failover to verified fallback model if primary model experiences a transient failure
-    if (isTransientError && model !== FALLBACK_MODEL) {
+    if (isTransientError && model === FALLBACK_MODEL && !messages.some(m => Array.isArray(m.content))) {
+      const res = await callModelWithRetry(client, PRIMARY_MODEL, messages, { maxRetries: 0 });
+      return { ...res, modelUsed: PRIMARY_MODEL };
+    }
+    if ((isTransientError || (model === "z-ai/glm-5.3-flash" && err?.status === 404)) && model !== FALLBACK_MODEL) {
       let errorCategory = "transient error";
       if (err?.name === "AbortError" || errMsg.includes("timeout") || errMsg.includes("timed out")) {
         errorCategory = "timeout";
@@ -3124,7 +3164,7 @@ async function callModel(client: OpenAI, model: string, messages: ChatMessage[])
       }
 
       console.log(chalk.yellow(`[AI Service] Retrying after ${errorCategory}.`));
-      const fallbackRes = await callModelWithRetry(client, FALLBACK_MODEL, messages);
+      const fallbackRes = await callModelWithRetry(client, FALLBACK_MODEL, messages, { maxRetries: 1 });
       console.log(chalk.green('[AI Service] Turn completed.'));
       return { ...fallbackRes, modelUsed: FALLBACK_MODEL };
     }
@@ -4128,6 +4168,10 @@ async function executeToolCore(workspace: Workspace, toolCall: ToolCall, state: 
           }
 
           const visualReport = await runVisualQualityChecks(state.browserSession, baseUrl);
+          if (!visualReport) {
+            state.browserVerificationPassed = false;
+            return "Browser verification failed: mobile, tablet or desktop layout evidence missing. Reopen the app and retry browser_verify.";
+          }
           if (visualReport && visualReport.critical.length > 0) {
             const visualDetail = formatVisualQualityReport(visualReport);
             if (state.browserVerificationAttempts >= state.maxBrowserVerificationAttempts) {
@@ -4405,6 +4449,7 @@ export async function loadSessionStateIfAvailable(): Promise<SessionState | null
 export async function runAgent(
   task: string,
   options?: {
+    requestedVerification?: string;
     maxSteps?: number;
     maxRecoveryAttempts?: number;
     onProgress?: (step: number, stepName: string, log?: string) => void;
@@ -4416,9 +4461,14 @@ export async function runAgent(
   const sessionState = await loadSessionStateIfAvailable();
 
   const config = getModelConfig();
+  // Retain explicitly configured models, multimodal turns and non-web tasks.
+  const website = isWebsiteQualityTask(task) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
   let activeModel = config.name;
+  if (website && config.name === PRIMARY_MODEL && config.baseURL === "https://integrate.api.nvidia.com/v1") {
+    activeModel = websiteModel(task);
+  }
   console.log(chalk.cyan('[AI Service] Ready.'));
-  const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, timeout: DEFAULT_NVIDIA_REQUEST_TIMEOUT_MS });
+  const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, maxRetries: 0, timeout: DEFAULT_NVIDIA_REQUEST_TIMEOUT_MS });
   const workspaceRoot = process.env.WORKSPACE_ROOT || process.cwd();
   const workspace = new Workspace(workspaceRoot);
   const sessionId = process.env.SESSION_ID || `local-${Date.now()}`;
@@ -4428,7 +4478,7 @@ export async function runAgent(
   const maxSteps = Math.min(Math.max(options?.maxSteps ?? DEFAULT_MAX_STEPS, 1), 50);
   const maxRecoveryAttempts = Math.min(Math.max(options?.maxRecoveryAttempts ?? DEFAULT_MAX_RECOVERY_ATTEMPTS, 0), 5);
 
-  let requestedVerification = extractRequestedVerification(task);
+  let requestedVerification = options?.requestedVerification?.trim() || extractRequestedVerification(task);
 
   // If task mentions "existing test" or "existing verification command", infer from package.json
   if (requestedVerification === "INFER_FROM_PROJECT") {
@@ -4560,6 +4610,11 @@ export async function runAgent(
     initialPlan = (options?.approvedPlan && options.approvedPlan.length > 0)
       ? options.approvedPlan.map((s) => ({ ...s, status: s.status || ("pending" as const) }))
       : initializePlan(task, existingProjectInfo);
+    if (website && !options?.planOnly && !options?.approvedPlan?.length &&
+        /build|create|generate|scaffold|pannu|உருவாக்கு/i.test(task) &&
+        !initialPlan.some(s => s.toolType === "browser_verify")) {
+      initialPlan.push({id: "responsive-review", description: "Verify the primary website flow on mobile, tablet and desktop", status: "pending", toolType: "browser_verify"});
+    }
     const hasBrowserVerifyStep = initialPlan.some(step => step.toolType === "browser_verify");
     // Determine if the verification command is "strong" (test) vs "weak" (build/compile)
     const isStrongVerification = requestedVerification

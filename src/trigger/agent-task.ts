@@ -47,7 +47,9 @@ export const AgentTaskPayloadSchema = z.object({
   gitUrl: z.string().url().optional(),
   branch: z.string().optional().default("main"),
   sessionId: z.string().optional(),
-  requestedVerification: z.string().optional(),
+  requestedVerification: z.string().max(2000).optional(),
+  // Accepted only from a trusted server dispatcher after explicit approval.
+  gitPushApproved: z.boolean().optional(),
   maxSteps: z.number().int().positive().max(50).optional().default(30),
   maxRecoveryAttempts: z.number().int().nonnegative().max(5).optional().default(5),
   planOnly: z.boolean().optional(),
@@ -107,7 +109,7 @@ function safeMetadataSet(key: string, value: any): void {
 
 export async function executeAgentTask(payload: AgentTaskPayload): Promise<AgentTaskResult> {
   console.log(`[Trigger.dev] Starting coding agent task`);
-  console.log(`[Trigger.dev] Task: ${payload.task}`);
+
 
   safeMetadataSet("step", 1);
   safeMetadataSet("stepName", "Preparing isolated workspace");
@@ -210,31 +212,31 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
     process.env.SESSION_ID = payload.sessionId || `trigger-${Date.now()}`;
     process.env.ACHU_SESSION_ID = payload.sessionId || `trigger-${Date.now()}`;
 
-    // Write any user-attached files into the workspace
-    if (payload.files && payload.files.length > 0) {
-      console.log(`[Trigger.dev] Writing ${payload.files.length} attached file(s) into workspace...`);
-      for (const file of payload.files) {
-        try {
-          await workspace.write(file.path, file.content);
-          console.log(`[Trigger.dev] Attached file written: ${file.path}`);
-        } catch (fileErr) {
-          console.warn(`[Trigger.dev] Could not write attached file ${file.path}:`, fileErr);
+    try {
+      // Write any user-attached files into the workspace
+      if (payload.files && payload.files.length > 0) {
+        console.log(`[Trigger.dev] Writing ${payload.files.length} attached file(s) into workspace...`);
+        for (const file of payload.files) {
+          try {
+            await workspace.write(file.path, file.content);
+            console.log(`[Trigger.dev] Attached file written: ${file.path}`);
+          } catch (fileErr) {
+            throw new Error("Workspace restore failed. No agent actions were started.");
+          }
         }
       }
-    }
-    // Ensure model configuration is available to the agent (priority: payload > env vars)
-    if (payload.nvidiaApiKey) process.env.NVIDIA_API_KEY = payload.nvidiaApiKey;
-    else if (originalNvidiaApiKey) process.env.NVIDIA_API_KEY = originalNvidiaApiKey;
-    if (payload.nvidiaBaseUrl) process.env.NVIDIA_BASE_URL = payload.nvidiaBaseUrl;
-    else if (originalNvidiaBaseUrl) process.env.NVIDIA_BASE_URL = originalNvidiaBaseUrl;
-    if (payload.nvidiaModel) process.env.NVIDIA_MODEL = payload.nvidiaModel;
-    else if (originalNvidiaModel) process.env.NVIDIA_MODEL = originalNvidiaModel;
+      // Ensure model configuration is available to the agent (priority: payload > env vars)
+      if (payload.nvidiaApiKey) process.env.NVIDIA_API_KEY = payload.nvidiaApiKey;
+      else if (originalNvidiaApiKey) process.env.NVIDIA_API_KEY = originalNvidiaApiKey;
+      if (payload.nvidiaBaseUrl) process.env.NVIDIA_BASE_URL = payload.nvidiaBaseUrl;
+      else if (originalNvidiaBaseUrl) process.env.NVIDIA_BASE_URL = originalNvidiaBaseUrl;
+      if (payload.nvidiaModel) process.env.NVIDIA_MODEL = payload.nvidiaModel;
+      else if (originalNvidiaModel) process.env.NVIDIA_MODEL = originalNvidiaModel;
 
-    try {
       // Import and run the agent
       const { runAgent } = await import("../agent.js");
 
-      console.log(`[Trigger.dev] Running agent with task: ${payload.task}`);
+      console.log("[Trigger.dev] Starting agent");
       console.log(`[Trigger.dev] Session ID: ${process.env.SESSION_ID}`);
 
       safeMetadataSet("step", 2);
@@ -243,6 +245,7 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
 
       // Run the agent - this will execute the full agent loop (or generate plan in Plan Mode)
       const result = await runAgent(payload.task, {
+        requestedVerification: payload.requestedVerification,
         maxSteps: payload.maxSteps,
         maxRecoveryAttempts: payload.maxRecoveryAttempts,
         attachments: payload.attachments,
@@ -282,16 +285,19 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
       // If project has a build script and dist/ does not exist, run build to generate production artifacts
       try {
         const pkgPath = path.join(rootPath, "package.json");
-        if (fs.existsSync(pkgPath)) {
+        if (!payload.planOnly && finalResult.success && fs.existsSync(pkgPath)) {
           const pkg = JSON.parse(await fs.promises.readFile(pkgPath, "utf8"));
-          if (pkg.scripts?.build && !pkg.scripts.build.includes("echo") && !fs.existsSync(path.join(rootPath, "dist"))) {
+          if (pkg.scripts?.build && !/^echo\s+[^;&|]+$/.test(pkg.scripts.build) && !fs.existsSync(path.join(rootPath, "dist"))) {
             console.log(`[Trigger.dev] Running project build script for production artifacts...`);
             const { runCommand } = await import("../tools/terminal.js");
-            await runCommand("npm run build", rootPath, 120000);
+            const build = await runCommand("npm run build", rootPath, 120000);
+            if (build.exitCode !== 0) throw new Error("Build failed");
           }
         }
       } catch (buildErr) {
-        console.warn(`[Trigger.dev] Optional build step skipped or failed:`, buildErr);
+        finalResult.success = false;
+        finalResult.verificationPassed = false;
+        finalResult.stopReason = finalResult.error = "Project build failed. Review the build log and retry.";
       }
 
       // Ensure any SQLite WAL database is flushed and checkpointed before artifact collection
@@ -305,15 +311,19 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
         }
       } catch {}
 
-      const IGNORE_SCAN = new Set(["node_modules", ".git", ".achu-sessions", ".turbo", ".cache", ".registry"]);
+      const IGNORE_SCAN = new Set([".next", ".vercel", ".trigger", ".ssh", "node_modules", ".git", ".achu-sessions", ".turbo", ".cache", ".registry"]);
       const BINARY_SCAN_EXTS = new Set(["db", "sqlite", "sqlite3", "db-journal", "db-wal", "db-shm", "sqlite-wal", "sqlite-shm", "sqlite-journal", "bin", "exe", "iso", "tar", "zip", "wasm"]);
       const artifactsMap = new Map<string, string>();
+
+      function isExportable(name: string) {
+        return !/^(?:\.env(?:\..*)?|\.npmrc|\.netrc|\.git-credentials|.*\.(?:pem|key|p12|pfx))$/i.test(name);
+      }
 
       async function scanDirectory(dir: string, relPrefix = "") {
         try {
           const entries = await fs.promises.readdir(dir, { withFileTypes: true });
           for (const entry of entries) {
-            if (IGNORE_SCAN.has(entry.name)) continue;
+            if (IGNORE_SCAN.has(entry.name) || !isExportable(entry.name)) continue;
             const full = path.join(dir, entry.name);
             const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
             const ext = entry.name.split(".").pop()?.toLowerCase() || "";
@@ -351,12 +361,14 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
       for (const filePath of finalResult.filesModified) {
         try {
           const normalized = filePath.replace(/\\/g, "/");
+          if (normalized.split("/").some(part => !isExportable(part) || IGNORE_SCAN.has(part) || part === "..")) continue;
           if (!artifactsMap.has(normalized)) {
             const ext = filePath.split(".").pop()?.toLowerCase() || "";
             const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "avif"]);
             if (IMAGE_EXTS.has(ext)) {
               const full = path.resolve(rootPath, filePath);
-              if (fs.existsSync(full)) {
+              const rel = path.relative(await fs.promises.realpath(rootPath), await fs.promises.realpath(full));
+              if (!rel.startsWith("..") && !path.isAbsolute(rel) && (await fs.promises.stat(full)).size < 2 * 1024 * 1024) {
                 const buf = await fs.promises.readFile(full);
                 const mime = (ext === "jpg" || ext === "jpeg") ? "image/jpeg" : (ext === "png" ? "image/png" : (ext === "webp" ? "image/webp" : (ext === "gif" ? "image/gif" : `image/${ext}`)));
                 artifactsMap.set(normalized, `data:${mime};base64,${buf.toString("base64")}`);
@@ -377,16 +389,17 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
       console.log(`[Trigger.dev] Artifact persistence confirmed: ${artifacts.length} artifact(s), files=${artifacts.slice(0, 20).map((a) => a.path).join(", ") || "<none>"}`);
 
       safeMetadataSet("step", 6);
-      safeMetadataSet("stepName", "Completed");
+      safeMetadataSet("stepName", finalResult.success ? "Finalizing" : "Stopped before completion");
       safeMetadataSet("progress", 100);
 
       // If using GitWorkspace, commit and push changes
-      if (workspace instanceof GitWorkspace) {
+      if (workspace instanceof GitWorkspace && payload.gitPushApproved && !payload.planOnly &&
+          finalResult.success && finalResult.verificationPassed) {
         console.log(`[Trigger.dev] Committing and pushing changes...`);
         try {
           // Use sanitized URL for logging (gitUrl is guaranteed to be defined for GitWorkspace)
           const { sanitizedUrl } = validateGitUrl(payload.gitUrl!);
-          const pushResult = await workspace.commitAndPush(`chore: ${payload.task}`);
+          const pushResult = await workspace.commitAndPush("Apply verified coding agent changes");
           gitCommitted = Boolean(pushResult.committed);
           gitPushed = Boolean(pushResult.pushed);
           if (pushResult.committed) {
@@ -411,6 +424,8 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
           console.warn(`[Trigger.dev] Failed to push changes: ${sanitizedError}`);
           // Don't fail the task if push fails - the work was done locally
         }
+      }
+      if (workspace instanceof GitWorkspace) {
         await workspace.cleanup();
       } else {
         // Temporary file-based workspace cleanup
@@ -442,7 +457,7 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const sanitized = sanitizeUserFacingError(message);
-      console.error(`[Trigger.dev] Agent execution failed:`, error);
+      console.error("[Trigger.dev] Agent execution failed");
 
       const failedResult = {
         success: false,

@@ -705,6 +705,7 @@ export function buildQualityChecklist(
 
 export function isWebsiteQualityTask(task: string): boolean {
   const lower = task.toLowerCase();
+  if (/இணையதளம்|வலைத்தளம்/.test(lower) || (/website|web app|landing page|portfolio/.test(lower) && /pannu|kudu|uruvakku|உருவாக்கு/.test(lower))) return true;
   const websiteIntent =
     /\b(website|web\s*site|webpage|web\s*page|site|landing\s*page|homepage|home\s*page|storefront|e[\s-]?commerce|portfolio|dashboard|saas|blog|web\s*app|frontend|ui\b|interface)\b/;
   const buildIntent =
@@ -757,6 +758,8 @@ export function buildWebsiteQualityGuidance(
   return `WEBSITE QUALITY STANDARD — Complete Master Website Design Guide A–Z (v${WEBSITE_DESIGN_GUIDE_VERSION})
 Source: ${WEBSITE_DESIGN_GUIDE_SOURCE_FILE} (sha256 ${WEBSITE_DESIGN_GUIDE_SOURCE_SHA256})
 Detected website category: ${label}
+Respect existing user designs. On new builds, define a coherent visual hierarchy around the actual product and one primary action. Reuse typography, spacing and color tokens. Avoid generic filler, invented metrics and repeated decorative cards.
+Deliver one working path first. Verify the main action and its resulting state, keyboard access and narrow screens before polishing secondary pages. Use targeted edits, preserve user files, fix concrete failures and rerun checks. Never publish without approval.
 
 This standard is MANDATORY for this website task. Apply every applicable item. Do not substitute a generic template or a handful of design tips for this checklist.
 
