@@ -41,6 +41,7 @@ export const PlanStepSchema = z.object({
 });
 
 export const AgentTaskPayloadSchema = z.object({
+  siteImage: z.string().max(184000).regex(/^[a-zA-Z0-9+/]+={0,2}$/).optional(),
   task: z.string().min(1, "Task description is required"),
   workspaceId: z.string().min(1).optional(),
   workspaceRoot: z.string().min(1).optional(),
@@ -245,6 +246,7 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
 
       // Run the agent - this will execute the full agent loop (or generate plan in Plan Mode)
       const result = await runAgent(payload.task, {
+        siteImage: payload.siteImage,
         requestedVerification: payload.requestedVerification,
         maxSteps: payload.maxSteps,
         maxRecoveryAttempts: payload.maxRecoveryAttempts,

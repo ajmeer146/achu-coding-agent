@@ -4475,6 +4475,7 @@ export async function runAgent(
     maxRecoveryAttempts?: number;
     onProgress?: (step: number, stepName: string, log?: string) => void;
     onPreview?: (html: string) => void;
+    siteImage?: string;
     attachments?: AgentAttachment[];
     planOnly?: boolean;
     approvedPlan?: PlanStep[];
@@ -4733,7 +4734,16 @@ export async function runAgent(
   }
 
   // Visual Intelligence: Auto-provision genuine photographic assets for UI tasks requiring real imagery
-  if (p13DesignSpec && p13DesignSpec.visualAssets && p13DesignSpec.visualAssets.length > 0) {
+  const photo = options?.siteImage && !existingProjectInfo.hasProject && !sessionState &&
+    !options.approvedPlan && !options.attachments?.length ? Buffer.from(options.siteImage,"base64") : null;
+  const hasPhoto = photo && photo.length > 64 && photo.length <= 138000 &&
+    photo.toString("ascii",0,4)==="RIFF" && photo.toString("ascii",8,12)==="WEBP";
+  if (hasPhoto && !fs.existsSync(path.join(workspace.root,"cover.webp"))) {
+    await fs.promises.writeFile(path.join(workspace.root,"cover.webp"),photo,{flag:"wx"});
+    state.executionLedger?.filesModified.add("cover.webp");
+    state.completedTasks.add("create_file:cover.webp");
+    if (p13DesignSpec) p13DesignSpec.visualAssets=[];
+  } else if (p13DesignSpec && p13DesignSpec.visualAssets && p13DesignSpec.visualAssets.length > 0) {
     console.log(chalk.cyan(`[Visual Intelligence] Auto-provisioning genuine photographic assets for ${p13DesignSpec.productType}...`));
     try {
       const manifest = await provisionVisualAssets(workspace.root, p13DesignSpec.productType, task);
@@ -4760,10 +4770,10 @@ export async function runAgent(
 
   const MAX_MESSAGE_HISTORY = 60;
   const brief = website && !sessionState && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
-    fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name))
+    fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name) || (hasPhoto && name==="cover.webp"))
     ? shopBrief(task) : null;
   const pages = ["index.html","styles.css","script.js"];
-  if (brief?.multi) pages.push("menu.html","about.html","gallery.html","contact.html");
+  if (brief?.multi) pages.push("menu.html","about.html","gallery.html","contact.html","enquiries.mjs");
   if (brief) {
     const steps = ["list_directory", ...pages, "start_app","open_browser","browser_verify","close_browser","stop_app"];
     state.currentPlan = steps.map((name,i)=>({
@@ -4785,7 +4795,7 @@ export async function runAgent(
   const { initialUserContent, imageContextPrompt, savedImagePaths } = await processAttachmentsForAgent(
     workspace,
     rawAttachments,
-    task + planContext,
+    task + planContext + (hasPhoto ? "\nVerified hero photograph is available as cover.webp in the project root. Use that asset, skip stock searches and keep it in the exported site." : ""),
     activeModel
   );
 
@@ -4915,7 +4925,7 @@ export async function runAgent(
         let args: Record<string, unknown> = {};
         if (activeTool === "list_directory") args = {directoryPath:"."};
         if (activeTool === "create_file") {
-          shopFiles ??= await composeShop(client, activeModel, brief, options?.onPreview);
+          shopFiles ??= await composeShop(client, activeModel, brief, options?.onPreview, !!hasPhoto);
           args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
         }
         if (activeTool === "browser_verify") args = {targets:[{type:"text",text:brief.brand,required:true}]};
@@ -5064,7 +5074,7 @@ export async function runAgent(
           try {
             const html = await workspace.read("index.html");
             const css = await workspace.read("styles.css").catch(()=>"");
-            options.onPreview(inlinePreview({"index.html":html,"styles.css":css}));
+            if(css || !brief) options.onPreview(inlinePreview({"index.html":html,"styles.css":css}));
           } catch { /* CSS may be created first. */ }
         }
         state.completedTasks.add(taskIdentity);

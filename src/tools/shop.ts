@@ -36,13 +36,14 @@ const catalog = {
     {name:"Golden philodendron",note:"Give this climber filtered light and a support pole."}]}
 };
 
-export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void) {
+import { enquiryServer } from "./enquiries.js";
+export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void, hasPhoto=false) {
   const {kind,brand,text}=brief;
   let copy: z.infer<typeof collection> = catalog[kind];
   const draft = renderShop(kind,brand,copy);
   preview?.(inlinePreview(draft));
   try {
-    const res=await client.chat.completions.create({model, messages:[{role:"user",content:text+"\nWrite only JSON website copy. Shape: {artwork:{sky:hex colour string, motif:SVG path string},headline:string (2-5 words, max 40 chars),intro:string (max 110 chars),items:[{name:string (max 28 chars),note:string (max 78 chars)}]}. Exactly 3 different real "+(kind==="leaf"?"houseplants with care tips":"menu items with ingredient descriptions")+" in rose, green, golden order. Design an original decorative background icon for this brand. Use a pastel sky colour and one simple closed path inside a 48 by 48 viewBox using M L Q C Z commands and numbers only. No markup in artwork. No HTML, brand claims, prices or statistics."}],max_tokens:700,temperature:0.45,...(model.includes("nemotron")?{reasoning_effort:"low" as const}:{}),response_format:{type:"json_object"}},{maxRetries:0,timeout:20000});
+    const res=await client.chat.completions.create({model, messages:[{role:"user",content:text+"\nWrite only JSON website copy. Shape: {artwork:{sky:hex colour string, motif:SVG path string},headline:string (2-5 words, max 40 chars),intro:string (max 110 chars),items:[{name:string (max 28 chars),note:string (max 78 chars)}]}. Exactly 3 different real "+(kind==="leaf"?"houseplants with care tips":"menu items with ingredient descriptions")+" in rose, green, golden order. Design an original decorative background icon for this brand. Use a pastel sky colour and one simple closed path inside a 48 by 48 viewBox using M L Q C Z commands and numbers only. No markup in artwork. No HTML, brand claims, prices or statistics."}],max_tokens:700,temperature:0.45,...(model.includes("nemotron")?{reasoning_effort:"low" as const}:{}),response_format:{type:"json_object"}},{maxRetries:0,timeout:10000});
     const choice=res.choices[0];
     if(choice?.finish_reason==="content_filter") throw new Error("Filtered");
     const raw=JSON.parse((choice.message.content||"").trim().replace(/^```(?:json)?|```$/gi,"").trim());
@@ -59,11 +60,19 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
     files["index.html"]=files["index.html"].replace('fill="var(--tone)" opacity=".34"', 'fill="'+sky+'" opacity=".62"')
       .replace('</svg>', '<svg x="406" y="76" width="64" height="64" viewBox="0 0 48 48" aria-hidden="true"><path d="'+motif+'" fill="var(--deep)"/></svg></svg>');
   }
-  return brief.multi ? pages(files,kind,brand,copy) : files;
+  const result:Record<string,string>=brief.multi ? pages(files,kind,brand,copy) : files;
+  if(brief.multi) result["enquiries.mjs"]=enquiryServer();
+  if(hasPhoto){
+    const alt=kind==="leaf"?"Houseplant":kind==="cup"?"Coffee":"Ice cream";
+    for(const file of ["index.html","about.html"])if(result[file])
+      result[file]=result[file].replace("<figure>",'<figure class="photo"><img src="cover.webp" alt="'+alt+'" width="720" height="720">');
+    result["styles.css"]+='\n.photo{position:relative}.photo img{display:block;width:100%;height:auto;border-radius:48% 48% 12% 12%}.photo>svg{position:absolute;right:-3%;bottom:8%;width:30%;height:auto}';
+  }
+  return result;
 }
 
 export function inlinePreview(files:Record<string,string>) {
-  return files["index.html"].replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+  return files["index.html"].replace(/<figure class="photo"><img[^>]*>/,'<figure>').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
     .replace(/<link[^>]+href=["'](?:\.\/)?styles\.css["'][^>]*>/i,()=>"<style>"+(files["styles.css"]||"")+"</style>");
 }
 
@@ -110,7 +119,26 @@ try{
  for(const id of ["add","clear"])el(id).addEventListener("click",()=>sessionStorage.setItem(key,JSON.stringify(cart)));
 }catch{}
 }
-document.querySelector("form")?.addEventListener("submit",e=>{
+const form=document.querySelector("form");
+if(form && location.hostname==="127.0.0.1" && location.pathname==="/contact.html"){
+ fetch("/api/enquiries").then(r=>{
+   if(!r.ok||r.headers.get("X-Enquiry-Server")!=="1")return;
+   const send=document.createElement("button"), status=document.createElement("p");
+   send.type="button";send.textContent="Send enquiry";status.setAttribute("role","status");
+   form.append(send,status);
+   send.onclick=async()=>{
+     if(!form.reportValidity()||send.disabled)return;
+     send.disabled=true;status.textContent="Sending...";
+     try{
+       const response=await fetch("/api/enquiries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(form))),signal:AbortSignal.timeout(8000)});
+       if(response.status!==201)throw Error();
+       status.textContent="Enquiry saved.";form.reset();
+     }catch{status.textContent="Could not confirm delivery. Download your draft or check before retrying."}
+     finally{send.disabled=false}
+   };
+ }).catch(()=>{});
+}
+form?.addEventListener("submit",e=>{
  e.preventDefault(); const d=new FormData(e.target);
  const link=document.createElement("a");link.download="enquiry.txt";
  link.href=URL.createObjectURL(new Blob([d.get("person"),"\\n",d.get("message")],{type:"text/plain"}));
