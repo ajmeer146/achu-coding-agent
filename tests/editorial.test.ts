@@ -39,6 +39,12 @@ test("editorial websites work on phone and laptop with hosted delivery", {timeou
      await page.fill("input","xyzzy");await page.locator("#empty").waitFor();
      await page.fill("input","");await page.locator("article button").first().click();
      assert.equal(await page.locator("article button").first().getAttribute("aria-pressed"),width===360?"true":"false");
+     if(subject==="e-commerce"){
+       await page.locator("nav a").first().click();
+       await page.locator("#cart").click();
+       assert.match(await page.locator("dialog p").innerText(),width===360?/Arc lamp/:/Empty/);
+       await page.locator("#dismiss").click();
+     }
     }
     if(name==="index"&&process.env.SITE_CAPTURE)await page.screenshot({path:process.env.SITE_CAPTURE+"/"+brief.kind+width+".png",fullPage:true});
    }

@@ -21,11 +21,11 @@ export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,for
  const art=(i:number)=>`<svg role="img" aria-label="${label} illustration" viewBox="0 0 240 240"><rect width="240" height="240" fill="${["#ffc857","#c5d7fa","#ffb49b"][i]}"/><circle cx="${75+i*40}" cy="100" r="86" fill="${paper}"/><path transform="rotate(${(i-1)*10} 120 120)" fill="${accent}" d="${path}"/></svg>`;
  const visual=photo?`<img width="720" height="720" alt="${label}" src="cover.webp">`:art(1);
  const items=entries.map(([name,note],i)=>`<article>${art(i)}<small>0${i+1}</small><h2>${name}</h2><p>${note}</p><button type="button" data-save aria-pressed="false">${sale?"Add to bag":"Save"}</button></article>`).join("");
- const browse=`<section id="list"><h1>${section}</h1><input type="search" placeholder="Search ${section.toLowerCase()}" aria-label="Search ${section}"><div class="grid">${items}</div><p role="status" id="selection"></p><p hidden id="empty">No matches. Try another search.</p></section>`;
+ const browse=`<section id="list"><h1>${section}</h1><input type="search" placeholder="Search ${section.toLowerCase()}" aria-label="Search ${section}"><div class="grid" id="catalog">${items}</div>${sale?'<button type="button" id="cart">Cart</button><dialog><h2>Your cart</h2><p></p><button type="button" id="dismiss">Close</button></dialog>':""}<p role="status" id="selection"></p><p hidden id="empty">No matches. Try another search.</p></section>`;
  const home=`<main><div><small>${label}</small><h1>${headline}</h1><p>${summary}</p><a class="action" href="${multi?"menu.html":"#list"}">Explore ${section.toLowerCase()} ↗</a></div><figure>${visual}</figure></main>`;
  const gallery=`<section><h1>Gallery</h1><div class="grid">${entries.map(([name],i)=>`<a href="menu.html?item=${i}">${art(i)}${name} ↗</a>`).join("")}</div></section>`;
  const about=`<main><div><small>About ${brand}</small><h1>${label}</h1><p>${summary}</p><p>Start with ${entries[0][0]} or ask us about ${entries[2][0]}.</p><a href="contact.html" class="action">Get in touch ↗</a></div><figure>${art(0)}</figure></main>`;
- const sections=multi?[["index","Home",home],["menu",section,browse],["about","About",about],["gallery","Gallery",gallery],["contact","Contact",form]]:[["index","Home",home+browse]];
+ const sections=multi?[["index","Home",sale?home+browse:home],["menu",section,browse],["about","About",about],["gallery","Gallery",gallery],["contact","Contact",form]]:[["index","Home",home+browse]];
  const files:Record<string,string>={};
  for(const [id,title,body] of sections){
    const nav=sections.map(([slug,name])=>`<a href="${slug}.html"${slug===id?' aria-current="page"':""}>${name}</a>`).join("");
@@ -34,7 +34,7 @@ export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,for
  files["script.js"]=`
 const cards=[...document.querySelectorAll("article")],field=document.querySelector("input[type=search]");
 if(field){
- const key=location.pathname+":"+document.querySelector("strong").textContent;
+ const key=location.pathname.slice(0,location.pathname.lastIndexOf("/")+1)+":"+document.querySelector("strong").textContent;
  let saved=[];try{const s=JSON.parse(sessionStorage.getItem(key));if(Array.isArray(s))saved=s}catch{}
  function update(){
   cards.forEach((node,i)=>{const b=node.querySelector("button"),on=saved.includes(i);b.textContent=on?"Remove":"${sale?"Add to bag":"Save"}";b.setAttribute("aria-pressed",String(on))});
@@ -42,6 +42,7 @@ if(field){
  }
  cards.forEach((node,i)=>node.querySelector("button").onclick=()=>{saved=saved.includes(i)?saved.filter(x=>x!==i):saved.concat(i);try{sessionStorage.setItem(key,JSON.stringify(saved))}catch{}update()});
  update();
+ const cart=document.querySelector("#cart");if(cart)cart.onclick=()=>{const dialog=document.querySelector("dialog");dialog.querySelector("p").textContent=document.querySelector("#selection").textContent;dialog.querySelector("button").onclick=()=>dialog.close();dialog.showModal()};
  field.oninput=()=>{cards.forEach(n=>n.hidden=!n.querySelector("h2").textContent.toLowerCase().includes(field.value.trim().toLowerCase()));document.querySelector("#empty").hidden=cards.some(n=>!n.hidden)};
  const pick=new URLSearchParams(location.search).get("item");if(pick&&/^[012]$/.test(pick)){field.value=cards[Number(pick)].querySelector("h2").textContent;field.oninput()}
 }
