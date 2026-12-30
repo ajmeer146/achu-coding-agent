@@ -4775,7 +4775,7 @@ export async function runAgent(
   if(designable)options?.onProgress?.(2,"Designing pages and artwork","Choosing typography, content and composition");
   // The cloud coding model may be optimized for tool calls rather than structured creative briefs.
   const designModel=config.baseURL==="https://integrate.api.nvidia.com/v1" ? FALLBACK_MODEL : config.name;
-  const direction=designable ? await directSite(client,designModel,rawBrief,!!preset) : undefined;
+  const direction=designable ? await directSite(client,designModel,preset ? rawBrief+"\nBusiness category: "+preset.kind+". Make the headline and description about this subject." : rawBrief,!!preset) : undefined;
   if(preset && designable && !direction)options?.onProgress?.(3,"Building from the local design library","Custom design unavailable. Building with editable sample content.");
   const design=preset?undefined:direction;
   const brief=panel ? {brand:panel==="login"?"Orbit":"Trace",multi:false} : design ? {brand:design.brand,multi:!/(landing page|single[ -]?page|one[ -]?page)/i.test(rawBrief)} : preset;
@@ -4980,7 +4980,7 @@ export async function runAgent(
               const button=readable(accent,paper);
               shopFiles["styles.css"]+=`body.${preset.kind}{--paper:${paper};--ink:${ink};--accent:${accent}}body main h1{font-family:${type==="serif"?"Georgia,serif":type==="mono"?"monospace":"Arial,sans-serif"}}body button,body .action{color:${button};background:${accent}}@media(min-width:900px){body main{flex-direction:${layout==="spread"?"row-reverse":"row"}}body main figure>:first-child{border-radius:${layout==="arch"?"50% 50% 5% 5%":layout==="poster"?"0":"24px"}}}`;
             }
-            if(direction||panel)options?.onPreview?.(inlinePreview(shopFiles));
+            if(direction||panel||preset)options?.onPreview?.(inlinePreview(shopFiles));
           }
           args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
         }

@@ -17,8 +17,26 @@ export function editorialBrief(text:string){
  const kind:Kind=/restaurant/i.test(m[1])?"restaurant":/fashion|clothing/i.test(m[1])?"fashion":/portfolio/i.test(m[1])?"portfolio":/real estate/i.test(m[1])?"property":/consulting|business/i.test(m[1])?"business":"store";
  return {kind,brand:m[2]?.trim()||concepts[kind][0]};
 }
+
+// Require subject evidence in visible copy before replacing the domain-specific edition.
+const subjectTerms:Record<Kind,RegExp>={
+ mandhi:/\b(?:mandhi|mandi|basmati|rice|lamb|chicken|platter|sahawiq)\b/i,
+ biryani:/\b(?:biryani|biriyani|basmati|dum|rice)\b/i,
+ restaurant:/\b(?:menu|dinner|kitchen|dish|dishes|flavours?|flavors?|chef|dining|food|ingredients?)\b/i,
+ fashion:/\b(?:fabric|silhouette|wear|fashion|linen|wardrobe|garments?|outfits?|clothing)\b/i,
+ portfolio:/\b(?:portfolio|projects?|design(?:er)?|developer|artist|illustrat\w+|photograph\w+|creative|identity|typography|interfaces?)\b/i,
+ property:/\b(?:homes?|property|properties|houses?|apartments?|residential|real estate|listings?)\b/i,
+ business:/\b(?:business|strategy|growth|consult\w+|companies|market|customers?|teams?)\b/i,
+ store:/\b(?:store|shop|products?|objects?|pieces|collection|goods)\b/i
+};
+export function relevantDirection(kind:Kind,plan:Direction){
+ const hero=plan.title+" "+plan.intro;
+ return subjectTerms[kind].test(hero)&&!/(?:\b([a-z]{4,})\s+(?:in|of|for|with)\s+\1\b|unlock your potential|elevate your experience)/i.test(hero);
+}
+
 export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,form:string,formScript:string,direction?:Direction){
  const [,label,defaultHeadline,defaultSummary,section,a,b,c,paper,ink,accent,path]=concepts[kind];
+ if(direction&&!relevantDirection(kind,direction))direction=undefined;
  const headline=direction?.title??defaultHeadline;
  const summary=direction?.intro??defaultSummary;
  const food=["mandhi","biryani","restaurant"].includes(kind);

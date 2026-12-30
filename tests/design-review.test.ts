@@ -44,3 +44,14 @@ test("preserve explicit brand when a model invents a different name",async()=>{
  const {directSite}=await import("../src/tools/art-direction.js");
  assert.equal((await directSite(client,"fixture","Build a swimming club website called Blue Tide"))?.brand,"Blue Tide");
 });
+
+test("unrelated direction cannot replace restaurant content",async()=>{
+ const wrong=clubDirection("Build a website for a swimming club")!;
+ const brief=shopBrief("build landing page for rafa mandhi")!;
+ const files=await composeShop({} as any,"fixture",brief,undefined,false,0,wrong);
+ assert.match(files["index.html"],/Fragrant rice/);
+ assert.doesNotMatch(files["index.html"],/swimming/i);
+ const valid={...wrong,title:"Basmati and lamb",intro:"Share a platter of slow-cooked rice."};
+ const next=await composeShop({} as any,"fixture",brief,undefined,false,0,valid);
+ assert.match(next["index.html"],/Basmati and lamb/);
+});
