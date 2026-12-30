@@ -51,6 +51,8 @@ test("unrelated direction cannot replace restaurant content",async()=>{
  const files=await composeShop({} as any,"fixture",brief,undefined,false,0,wrong);
  assert.match(files["index.html"],/Fragrant rice/);
  assert.doesNotMatch(files["index.html"],/swimming/i);
+ const wellness=await composeShop({} as any,"fixture",brief,undefined,false,0,{...wrong,title:"Mandhi: The Art of Natural Wellness"});
+ assert.match(wellness["index.html"],/Fragrant rice/);
  const valid={...wrong,title:"Basmati and lamb",intro:"Share a platter of slow-cooked rice."};
  const next=await composeShop({} as any,"fixture",brief,undefined,false,0,valid);
  assert.match(next["index.html"],/Basmati and lamb/);

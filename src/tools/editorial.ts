@@ -20,8 +20,8 @@ export function editorialBrief(text:string){
 
 // Require subject evidence in visible copy before replacing the domain-specific edition.
 const subjectTerms:Record<Kind,RegExp>={
- mandhi:/\b(?:mandhi|mandi|basmati|rice|lamb|chicken|platter|sahawiq)\b/i,
- biryani:/\b(?:biryani|biriyani|basmati|dum|rice)\b/i,
+ mandhi:/\b(?:basmati|rice|lamb|chicken|platter|sahawiq)\b/i,
+ biryani:/\b(?:basmati|dum|rice|spices|chicken|lamb)\b/i,
  restaurant:/\b(?:menu|dinner|kitchen|dish|dishes|flavours?|flavors?|chef|dining|food|ingredients?)\b/i,
  fashion:/\b(?:fabric|silhouette|wear|fashion|linen|wardrobe|garments?|outfits?|clothing)\b/i,
  portfolio:/\b(?:portfolio|projects?|design(?:er)?|developer|artist|illustrat\w+|photograph\w+|creative|identity|typography|interfaces?)\b/i,
