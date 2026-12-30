@@ -1,7 +1,8 @@
 import type {Page} from "playwright";
 
-type Defect="overflow"|"smallText"|"clippedTitle"|"lowContrast"|"smallTarget";
+type Defect="pageFlow"|"overflow"|"smallText"|"clippedTitle"|"lowContrast"|"smallTarget";
 const fixes:Partial<Record<Defect,string>>={
+ pageFlow:"body#top:is(.arch,.poster,.split,.spread){display:block}",
  overflow:"main,section,header,footer,nav,form,figure,article{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}nav,header,footer{flex-wrap:wrap}img,video,input,textarea{max-width:100%;box-sizing:border-box}",
  smallText:"main p,main input,main textarea{font-size:max(16px,1rem)}",
  smallTarget:"button,nav a,.action{min-height:44px;min-width:44px;box-sizing:border-box}nav a{display:inline-flex;align-items:center}",
@@ -16,6 +17,13 @@ export async function inspectDesign(page:Page){
    await page.setViewportSize({width,height:800});
    const found=await page.evaluate(()=>{
     const bad=new Set<Defect>();
+    // The generated showcase shell stacks full-width siblings even on wide screens.
+    const shell=document.querySelector("body#top:is(.arch,.poster,.split,.spread)");
+    const main=shell?.querySelector(":scope > main")?.getBoundingClientRect();
+    const header=shell?.querySelector(":scope > header")?.getBoundingClientRect();
+    const footer=shell?.querySelector(":scope > footer")?.getBoundingClientRect();
+    if(main && header && footer && (main.width<Math.min(innerWidth*.75,1200) ||
+       header.bottom>main.top+1 || main.bottom>footer.top+1))bad.add("pageFlow");
     if(document.documentElement.scrollWidth>innerWidth+2)bad.add("overflow");
     for(const el of Array.from(document.querySelectorAll<HTMLElement>("main h1,main p,main input,main textarea,button,nav a,.action")).slice(0,90)){
      const r=el.getBoundingClientRect(), style=getComputedStyle(el);

@@ -38,7 +38,7 @@ figure{margin:0;overflow:hidden;background:var(--pop);border-radius:6px;position
 figure svg,figure img{width:100%;height:100%;display:block;object-fit:cover}
 figure img{position:absolute;inset:0}.arch figure svg{transform:translateY(4%)}
 .arch figure{border-radius:50% 50% 4px 4px}
-.spread figure{order:-1;border-radius:50%}
+body.spread figure{order:-1;border-radius:50%}
 .poster .hero{grid-template-columns:1.5fr 1fr;background:${ink};color:${d.paper};padding:5%;margin:3vw 0}
 .poster .action{background:var(--pop);color:${readable(d.accent,ink)}}
 section{padding:clamp(30px,5vw,84px) 0;border-bottom:1px solid var(--rule)}
@@ -49,20 +49,20 @@ summary:after{content:'+';font-size:26px}details[open] summary:after{content:'âˆ
 details p{border-left:5px solid var(--pop);padding-left:20px}
 .arch details,.poster details{margin:0}
 @media(min-width:900px){
-.arch #list,.spread #list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2vw}
-.arch #list :is(h1,h2),.spread #list :is(h1,h2){grid-column:1/-1}
-:is(.arch,.spread) summary{display:flex;flex-direction:column;align-items:start;gap:16px}
-:is(.arch,.spread) summary small{background:var(--pop);color:${readable(d.accent,ink)};padding:8px 12px;border-radius:22px}
+.arch #list,body.spread #list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2vw}
+.arch #list :is(h1,h2),body.spread #list :is(h1,h2){grid-column:1/-1}
+body:is(.arch,.spread) summary{display:flex;flex-direction:column;align-items:start;gap:16px}
+body:is(.arch,.spread) summary small{background:var(--pop);color:${readable(d.accent,ink)};padding:8px 12px;border-radius:22px}
 .poster summary b{font-weight:800;text-transform:uppercase}
 }
-.story,.spread:has(form){display:grid;grid-template-columns:1fr 1fr;column-gap:7%;align-items:start}
+.story,section.spread:has(>form){display:grid;grid-template-columns:1fr 1fr;column-gap:7%;align-items:start}
 form{grid-column:2;grid-row:1/3}
 input,textarea{display:block;width:100%;background:transparent;color:inherit;font:inherit;padding:12px;border:1px solid currentColor;border-radius:6px;margin:6px 0 18px}
 textarea{min-height:112px}button{margin:0 8px 10px 0}
 @media(max-width:740px){
 header,nav{gap:8px 18px}nav{width:100%;justify-content:space-between;font-size:14px}
-.hero,.poster .hero,.story,.spread:has(form){display:flex;flex-direction:column;align-items:stretch;gap:28px}
-.spread figure{order:0}figure{width:100%;max-width:480px;margin:auto}
+.hero,.poster .hero,.story,section.spread:has(>form){display:flex;flex-direction:column;align-items:stretch;gap:28px}
+body.spread figure{order:0}figure{width:100%;max-width:480px;margin:auto}
 summary{grid-template-columns:1fr 32px;gap:8px}summary small{display:none}summary span{grid-row:2;grid-column:1/-1}
 h1{font-size:clamp(2.25rem,10vw,4.6rem)}body{font-size:16px}}
 @media(prefers-reduced-motion:no-preference){.action,button{transition:transform .18s}.action:hover,button:hover{transform:translateY(-2px)}}

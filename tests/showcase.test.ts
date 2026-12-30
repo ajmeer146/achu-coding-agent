@@ -1,3 +1,4 @@
+import {inspectDesign} from "../src/tools/design-review.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
@@ -50,10 +51,20 @@ test("phone & desktop paint, primary action, details, contact download and blank
    for(const multi of [true,false]){
     files=showcase({...fixture,layout},multi,false);
     assert.ok(Buffer.byteLength(inlinePreview(files))<18000);
-    for(const width of [320,375,768,1366]){
+    for(const width of [320,375,768,1265,1366,1920]){
      await page.setViewportSize({width,height:780});
      await page.goto("https://fixture.invalid/index.html");
      if(width===375)await verifyPaint(page);
+     assert.ok(await page.evaluate(()=>{
+      return document.querySelector("header")!.getBoundingClientRect().bottom<=document.querySelector("main")!.getBoundingClientRect().top+1 && document.querySelector("main")!.getBoundingClientRect().bottom<=document.querySelector("footer")!.getBoundingClientRect().top+1 &&
+        document.querySelector("main")!.getBoundingClientRect().width>=Math.min(innerWidth*.85,1350);
+     }),layout+" page flow at "+width);
+     if(layout==="spread"&&!multi&&width===1265){
+      const bug=await page.addStyleTag({content:".spread:has(form){display:grid;grid-template-columns:1fr 1fr}"});
+      assert.ok((await inspectDesign(page)).includes("pageFlow"));
+      await bug.evaluate(el=>el.remove());
+      assert.ok(!(await inspectDesign(page)).includes("pageFlow"));
+     }
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
      await page.click(".action");await page.click("summary");await page.click("details[open] a");
      await page.fill("input","Anu");await page.fill("textarea","வணக்கம்");
@@ -64,4 +75,12 @@ test("phone & desktop paint, primary action, details, contact download and blank
   }
   await page.goto("about:blank");await assert.rejects(()=>verifyPaint(page),/Blank screenshot/);
  }finally{await browser.close()}
+});
+
+test("name-only directions preserve the supplied identity and reject invented names",async()=>{
+ let attempts=0;
+ const client={chat:{completions:{create:async()=>({choices:[{message:{content:JSON.stringify({...fixture,brandOnly:true,brand:++attempts===1?"Niva Studio":"Niva"})}}]})}}};
+ const d=await directSite(client as never,PRIMARY_MODEL,"build niva landing page");
+ assert.equal(d?.brand,"Niva");
+ assert.equal(d?.title,"Niva");
 });
