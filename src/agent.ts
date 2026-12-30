@@ -2,6 +2,7 @@
 import {recoverSiteFile} from "./tools/recover-site-file.js";
 import {siteBriefText} from "./tools/site-intent.js";
 import {panelIntent,renderPanel,draftReady} from "./tools/interface-pages.js";
+import {reviewDesign} from "./tools/design-review.js";
 import {verifyPaint} from "./tools/paint-check.js";
 import {newShowcase,directSite} from "./tools/art-direction.js";
 import {showcase,readable} from "./tools/showcase.js";
@@ -4187,10 +4188,27 @@ async function executeToolCore(workspace: Workspace, toolCall: ToolCall, state: 
           }
 
           if(state.generatedSite){
-            try{await verifyPaint(state.browserSession.getPage()!);}
-            catch{
+            try{
+              const page=state.browserSession.getPage()!;
+              const css=state.executionLedger?.filesModified.has("styles.css")
+                ? await workspace.read("styles.css").catch(()=>"") : "";
+              const canRepair=css&&!css.includes("/* Responsive layout corrections */");
+              let repaired=false;
+              await reviewDesign(page,canRepair?async patch=>{
+                if(await workspace.read("styles.css")!==css)throw new Error("Styles changed during review");
+                await workspace.write("styles.css",css+patch);
+                repaired=true;
+              }:undefined);
+              if(repaired){
+                await page.reload({waitUntil:"domcontentloaded",timeout:8000});
+                await reviewDesign(page);
+                console.info("[Design] Responsive corrections verified");
+              }
+              await verifyPaint(page);
+            } catch(e){
               state.browserVerificationPassed=false;
-              return "Browser verification failed: mobile or desktop screenshot missing or blank. Check visibility, then verify again.";
+              const detail=e instanceof Error&&/^Layout: [a-zA-Z, ]+$/.test(e.message)?e.message:"Missing or blank screenshot, or review unavailable";
+              return "Browser verification failed: "+detail+". Fix the affected layout and verify again.";
             }
           }
           const visualReport = await runVisualQualityChecks(state.browserSession, baseUrl);
@@ -4798,7 +4816,7 @@ export async function runAgent(
 
   const MAX_MESSAGE_HISTORY = 60;
 
-  state.generatedSite=!!brief;
+  state.generatedSite=!!freshSite;
   const pages = ["index.html","styles.css","script.js"];
   if (brief?.multi) pages.push("menu.html","about.html",...(design?[]:["gallery.html"]),"contact.html","enquiries.mjs");
   if (brief) {

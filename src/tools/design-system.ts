@@ -1,0 +1,32 @@
+import type {Direction} from "./art-direction.js";
+
+// Variation follows the approved brief. No generated CSS from the model is interpolated.
+export function designSystem(d:Direction){
+ const technical=d.type==="mono"||d.motif==="structure";
+ const editorial=d.type==="serif";
+ const round=d.motif==="bloom"||d.motif==="orbit";
+ const body=technical?"system-ui,sans-serif":editorial?"'Trebuchet MS',sans-serif":"Arial,sans-serif";
+ const shape=technical?"2px":round?"40px":"12px";
+ const mark=d.motif==="horizon"?"50% 50% 0 0":technical?"0":"50%";
+ return `
+body{font-family:${body};--shape:${shape}}
+.brand:before{border-radius:${mark};background:repeating-linear-gradient(${technical?90:round?35:120}deg,currentColor 0 3px,transparent 3px 5px)}
+nav a{display:inline-flex;align-items:center;min-height:44px}
+:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+.action,button{border-radius:var(--shape);max-width:100%;overflow-wrap:anywhere}
+summary{min-height:44px}
+details[open]{padding-inline:clamp(10px,2vw,28px);background:color-mix(in srgb,var(--pop) 10%,transparent)}
+details[open] summary:after{content:'−'}
+.hero p{font-size:clamp(1rem,1.42vw,1.34rem)}
+${technical?".hero small,summary small{font-family:monospace}.hero h1{letter-spacing:-.04em}":""}
+@media(min-width:960px){
+.poster .hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3%}
+.poster figure{border-radius:0;transform:rotate(-3deg);margin:3%}
+.arch .hero{grid-template-columns:1fr 1.12fr}
+.arch .story{padding-left:9%;border-left:4px solid var(--pop)}
+.spread .hero{grid-template-columns:1.22fr 1fr}
+.split .hero figure{aspect-ratio:1.08;border-radius:var(--shape)}
+}
+@media(max-width:480px){.hero h1{overflow-wrap:anywhere}nav{gap:4px 12px}.action{padding-inline:18px}}
+`;
+}

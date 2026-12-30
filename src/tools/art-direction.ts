@@ -31,7 +31,10 @@ export async function directSite(client:OpenAI,model:string,task:string,hasLocal
  const reserve=hasLocalDesign?undefined:clubDirection(task);
  const models=model===PRIMARY_MODEL||model===FALLBACK_MODEL?[FALLBACK_MODEL,PRIMARY_MODEL]:[model];
  const concepts=["type-led high contrast poster","asymmetric split with oversized type","art-first editorial spread","soft arch with sculptural art"];
- const suggestion=concepts[randomInt(concepts.length)];
+ const suggestion=/\b(?:festival|gigs?|concert|event|sports?)\b/i.test(task)?concepts[0]:
+  /\b(?:gallery|photography|travel|outdoors?|adventure)\b/i.test(task)?concepts[2]:
+  /\b(?:floral|wedding|wellness|spa|boutique)\b/i.test(task)?concepts[3]:concepts[randomInt(concepts.length)];
+ const named=task.match(/\b(?:called|named)\s+["']?([\p{L}\d][\p{L}\d &'’-]{0,48}?)["']?[.!]?$/iu)?.[1]?.trim();
  for(const id of (hasLocalDesign||reserve)?models.slice(0,1):models){
   try{
    const r=await client.chat.completions.create({model:id,temperature:0.68,max_tokens:1900,response_format:{type:"json_object"}, ...({chat_template_kwargs:{enable_thinking:false}}),
@@ -43,7 +46,8 @@ export async function directSite(client:OpenAI,model:string,task:string,hasLocal
    const json=JSON.parse((choice?.message.content||"").trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));
    if(json?.custom)return;
    // A title such as “Grid North 2025” must not invent an event year.
-   const result=direction.safeParse(json);
+   const result=direction.safeParse(json && named && !/\b(with|and|in|using|for|include)\b/i.test(named)
+     ? {...json,brand:named} : json);
    if(result.success && hasUnprovidedYear(result.data,task)){
     console.info("[Design] Unsupported year in generated copy");
     continue;
