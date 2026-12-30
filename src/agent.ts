@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import {recoverSiteFile} from "./tools/recover-site-file.js";
 import {siteBriefText} from "./tools/site-intent.js";
+import {panelIntent,renderPanel,draftReady} from "./tools/interface-pages.js";
 import {verifyPaint} from "./tools/paint-check.js";
 import {newShowcase,directSite} from "./tools/art-direction.js";
 import {showcase,readable} from "./tools/showcase.js";
@@ -4497,7 +4499,7 @@ export async function runAgent(
 
   const config = getModelConfig();
   // Retain explicitly configured models, multimodal turns and non-web tasks.
-  const website = (newShowcase(siteBriefText(task)) || isWebsiteQualityTask(task) || shortSiteBrief(task) || !!shopBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
+  const website = (!!panelIntent(siteBriefText(task)) || newShowcase(siteBriefText(task)) || isWebsiteQualityTask(task) || shortSiteBrief(task) || !!shopBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
   let activeModel = config.name;
   if (website && config.name === PRIMARY_MODEL && config.baseURL === "https://integrate.api.nvidia.com/v1") {
     activeModel = websiteModel(task);
@@ -4747,6 +4749,7 @@ export async function runAgent(
 
   const freshSite = website && !sessionState && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
     fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name));
+  const panel=freshSite ? panelIntent(siteBriefText(task)) : undefined;
   const preset = freshSite ? shopBrief(task) : null;
   const rawBrief=siteBriefText(task);
   // Explicit product workflows keep their specialized controls or full tool plan.
@@ -4757,7 +4760,7 @@ export async function runAgent(
   const direction=designable ? await directSite(client,designModel,rawBrief,!!preset) : undefined;
   if(preset && designable && !direction)options?.onProgress?.(3,"Building from the local design library","Custom design unavailable. Building with editable sample content.");
   const design=preset?undefined:direction;
-  const brief=design ? {brand:design.brand,multi:!/(landing page|single[ -]?page|one[ -]?page)/i.test(rawBrief)} : preset;
+  const brief=panel ? {brand:panel==="login"?"Orbit":"Trace",multi:false} : design ? {brand:design.brand,multi:!/(landing page|single[ -]?page|one[ -]?page)/i.test(rawBrief)} : preset;
   // Visual Intelligence: Auto-provision genuine photographic assets for UI tasks requiring real imagery
   const photo = options?.siteImage && !existingProjectInfo.hasProject && !sessionState &&
     !options.approvedPlan && !options.attachments?.length ? Buffer.from(options.siteImage,"base64") : null;
@@ -4952,14 +4955,14 @@ export async function runAgent(
         if (activeTool === "list_directory") args = {directoryPath:"."};
         if (activeTool === "create_file") {
           if(!shopFiles){
-            shopFiles = design ? showcase(design,brief.multi,!!hasPhoto) : await composeShop(client, activeModel, preset!, direction ? undefined : options?.onPreview, !!hasPhoto,undefined,direction);
+            shopFiles = panel ? renderPanel(panel,/\blight\b/i.test(rawBrief)) : design ? showcase(design,brief.multi,!!hasPhoto) : await composeShop(client, activeModel, preset!, direction ? undefined : options?.onPreview, !!hasPhoto,undefined,direction);
             if(preset && direction){
               const {paper,accent,layout,type}=direction;
               const ink=readable(paper,direction.ink);
               const button=readable(accent,paper);
               shopFiles["styles.css"]+=`body.${preset.kind}{--paper:${paper};--ink:${ink};--accent:${accent}}body main h1{font-family:${type==="serif"?"Georgia,serif":type==="mono"?"monospace":"Arial,sans-serif"}}body button,body .action{color:${button};background:${accent}}@media(min-width:900px){body main{flex-direction:${layout==="spread"?"row-reverse":"row"}}body main figure>:first-child{border-radius:${layout==="arch"?"50% 50% 5% 5%":layout==="poster"?"0":"24px"}}}`;
             }
-            if(direction)options?.onPreview?.(inlinePreview(shopFiles));
+            if(direction||panel)options?.onPreview?.(inlinePreview(shopFiles));
           }
           args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
         }
@@ -4970,7 +4973,16 @@ export async function runAgent(
             args = {targets:targets.map(text=>({type:"text",text,required:true}))};
           }
         response = {content:"",toolCalls:[{id:"shop_"+step,type:"function",function:{name:activeTool,arguments:JSON.stringify(args)}}]};
-      } else if (writingSite) response = await callModel(client, activeModel, turn, true);
+      } else if (writingSite) {
+        try { response = await callModel(client, activeModel, turn, true); }
+        catch (error) {
+          const target=activeStep!.target!;
+          if(!freshSite || config.baseURL!=="https://integrate.api.nvidia.com/v1" || !["styles.css","script.js"].includes(target) ||
+             await workspace.read(target).then(()=>true,()=>false))throw error;
+          const content=await recoverSiteFile(client,designModel,target,rawBrief,await workspace.read("index.html"),error);
+          response={content:"",toolCalls:[{id:"recover_file_"+step,type:"function",function:{name:"create_file",arguments:JSON.stringify({path:target,content})}}]};
+        }
+      }
       else response = await callModel(client, activeModel, messages);
       if (response.modelUsed && response.modelUsed !== activeModel) {
         activeModel = response.modelUsed;
@@ -5110,11 +5122,12 @@ export async function runAgent(
       state.stepsTaken.set(taskIdentity, (state.stepsTaken.get(taskIdentity) || 0) + 1);
       if (!isToolResultFailure(toolCall.function.name, result)) {
         if (options?.onPreview && website && !existingProjectInfo.hasProject && toolName === "create_file" &&
-          ["index.html","styles.css"].includes(toolTarget)) {
+          ["index.html","styles.css","script.js"].includes(toolTarget)) {
           try {
             const html = await workspace.read("index.html");
             const css = await workspace.read("styles.css").catch(()=>"");
-            if(css || !brief) options.onPreview(inlinePreview({"index.html":html,"styles.css":css}));
+            const js=await workspace.read("script.js").catch(()=>"");
+            if(draftReady(html,css,js)) options.onPreview(inlinePreview({"index.html":html,"styles.css":css}));
           } catch { /* CSS may be created first. */ }
         }
         state.completedTasks.add(taskIdentity);
