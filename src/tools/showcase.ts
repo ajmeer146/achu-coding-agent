@@ -93,7 +93,7 @@ function figure(d:Direction,ink:string,photo:boolean){
   bloom:'<path d="M0 -173C64 -160 64 20 0 33C-64 20 -64 -160 0 -173Z"/>',
   orbit:'<path d="M174 0A174 66 0 1 0-174 0A174 66 0 1 0 174 0Z" fill="none" stroke-width="8"/>'
  }[d.motif];
- const strokes=Array.from({length:parts},(_,i)=>{
+ const strokes=extra?"":Array.from({length:parts},(_,i)=>{
   const t=i/(parts-1), radial=d.motif==="bloom"||d.motif==="orbit";
   const rotation=tilt+t*(radial?360:110);
   const offset=radial?0:Math.round((t-.5)*125);
