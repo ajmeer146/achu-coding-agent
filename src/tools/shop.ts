@@ -1,5 +1,5 @@
 import type {Direction} from "./art-direction.js";
-import { naturalSite } from "./site-intent.js";
+import { naturalSite, siteBriefText } from "./site-intent.js";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import type OpenAI from "openai";
@@ -16,7 +16,7 @@ const collection = z.object({
 }).refine(c => new Set(c.items.map(i => i.name.toLowerCase())).size === 3);
 
 export function shopBrief(task: string) {
-  const raw = task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
+  const raw = siteBriefText(task);
   const text = raw.replace(/\bmulti[ -]?page\s+/i,"").replace(/\s+(?:with|including) (?:home|about|menu|gallery|contact)(?:[,\s]+(?:and\s+)?(?:home|about|menu|gallery|contact))+(?: pages?)?[.!]?$/i,"");
   const match = /^(?:(?:build|make|create|design|generate)\s+)?(?:an?\s+)?(?:(?:website|landing page) for (?:an? )?)?(?:(?:colorful|colourful|artisan|premium|elegant|modern|cute|beautiful|attractive|simple|local|small) )*(ice[ -]?cream|gelato|coffee|plant|houseplant)(?: shop| store| parlou?r| cafe| nursery)?(?: website| landing page)?(?: (?:called|named) ([\p{L}0-9][\p{L}0-9 '-]{0,28}))?(?: pannu| kudu)?[.!]?$/iu.exec(text);
   const natural = naturalSite(text);

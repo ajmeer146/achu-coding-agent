@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {siteBriefText} from "./tools/site-intent.js";
 import {verifyPaint} from "./tools/paint-check.js";
 import {newShowcase,directSite} from "./tools/art-direction.js";
 import {showcase,readable} from "./tools/showcase.js";
@@ -4496,7 +4497,7 @@ export async function runAgent(
 
   const config = getModelConfig();
   // Retain explicitly configured models, multimodal turns and non-web tasks.
-  const website = (newShowcase(task) || isWebsiteQualityTask(task) || shortSiteBrief(task) || !!shopBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
+  const website = (newShowcase(siteBriefText(task)) || isWebsiteQualityTask(task) || shortSiteBrief(task) || !!shopBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
   let activeModel = config.name;
   if (website && config.name === PRIMARY_MODEL && config.baseURL === "https://integrate.api.nvidia.com/v1") {
     activeModel = websiteModel(task);
@@ -4747,13 +4748,14 @@ export async function runAgent(
   const freshSite = website && !sessionState && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
     fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name));
   const preset = freshSite ? shopBrief(task) : null;
-  const rawBrief=task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
+  const rawBrief=siteBriefText(task);
   // Explicit product workflows keep their specialized controls or full tool plan.
   const designable = freshSite && (!preset || !["cup","leaf","cone"].includes(preset.kind)) && newShowcase(rawBrief);
   if(designable)options?.onProgress?.(2,"Designing pages and artwork","Choosing typography, content and composition");
   // The cloud coding model may be optimized for tool calls rather than structured creative briefs.
   const designModel=config.baseURL==="https://integrate.api.nvidia.com/v1" ? FALLBACK_MODEL : config.name;
-  const direction=designable ? await directSite(client,designModel,rawBrief) : undefined;
+  const direction=designable ? await directSite(client,designModel,rawBrief,!!preset) : undefined;
+  if(preset && designable && !direction)options?.onProgress?.(3,"Building from the local design library","Custom design unavailable. Building with editable sample content.");
   const design=preset?undefined:direction;
   const brief=design ? {brand:design.brand,multi:!/(landing page|single[ -]?page|one[ -]?page)/i.test(rawBrief)} : preset;
   // Visual Intelligence: Auto-provision genuine photographic assets for UI tasks requiring real imagery

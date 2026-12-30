@@ -40,3 +40,14 @@ export function naturalSite(text:string){
     if(name)return {kind,brand:name};
   }
 }
+
+// Only repair the request grammar. Keep names, file paths, code and saved user text intact.
+export function siteBriefText(task:string){
+ const brief=task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
+ if(brief.length>500 || /[\n\/\\@<>{}\x60]|https?:|\.html\b/i.test(brief))return brief;
+ const start=/^((?:please\s+)?(?:(?:make|build|create|generate|design|develop)(?:\s+me)?\s+)?(?:(?:a|an|my|our|multi[ -]?page|personal|professional|modern|simple|premium|colorful|colourful|beautiful|designer|developer)\s+)*)(protfolio|portfoilo|porfolio|portfoli|portflio|portoflio|portfilio|portfoloi|portfolio|websiter|webiste|websit|wesbite|webstie|web site|website|landing page)\b/i;
+ if(!start.test(brief))return brief;
+ return brief.replace(start,(_,prefix:string,word:string)=>prefix+
+   (/^p/i.test(word)?"portfolio":/^w/i.test(word)?"website":"landing page"))
+   .replace(/^(.*?\b(?:portfolio|website|landing page))\s+(?:fro|fo|fr)\s+(?=[\p{L}\d])/iu,"$1 for ");
+}

@@ -27,16 +27,16 @@ const instructions = [
  '{"brand":"name","subject":"specific category","title":"distinctive 3-8 word headline","intro":"one original sentence","layout":"poster or split or spread or arch","type":"serif or sans or mono","paper":"#hexhex","ink":"#hexhex","accent":"#hexhex","motif":"ribbon or orbit or bloom or fold or structure or horizon or sound","collection":"short plural noun accurately describing ALL entries","action":"verb and collection","entries":[{"name":"specific offering","summary":"short description","detail":"useful practical detail"}],"storyTitle":"editorial subheading","story":"2 useful sentences"}',
  "Use 3 distinct entries. Colors 6 hex digits, ink high contrast on paper, accent vivid. Choose an abstract graphic motif and purposeful composition, e.g. athletic poster, fashion spread, architectural arch. Use sound for performing arts, horizon for outdoor subjects, structure for architecture. Treat schedules, sessions, products and offerings as editable concepts. Do not assert unverifiable business history, policies, durations, credentials, delivery, venue or location. Never invent dates, years, participant counts, schedules, terms, availability, facilities or fees. The action opens the collection, never imply a signup or booking. Keep title under 60 characters, subject and labels under 28, summary under 105, detail under 160, story under 300."
 ].join("\n");
-export async function directSite(client:OpenAI,model:string,task:string){
+export async function directSite(client:OpenAI,model:string,task:string,hasLocalDesign=false){
  const models=model===PRIMARY_MODEL||model===FALLBACK_MODEL?[FALLBACK_MODEL,PRIMARY_MODEL]:[model];
  const concepts=["type-led high contrast poster","asymmetric split with oversized type","art-first editorial spread","soft arch with sculptural art"];
  const suggestion=concepts[randomInt(concepts.length)];
- for(const id of models){
+ for(const id of hasLocalDesign?models.slice(0,1):models){
   try{
    const r=await client.chat.completions.create({model:id,temperature:0.68,max_tokens:1900,response_format:{type:"json_object"}, ...({chat_template_kwargs:{enable_thinking:false}}),
     ...(id.includes("nemotron")?{reasoning_effort:"low" as const}:{}),
     messages:[{role:"system",content:instructions+" Unless the brief suggests another direction, consider this composition: "+suggestion+"."},{role:"user",content:task}]},
-    {timeout:id===FALLBACK_MODEL?20000:25000,maxRetries:0});
+    {timeout:hasLocalDesign?9500:id===FALLBACK_MODEL?20000:25000,maxRetries:0});
    const choice=r.choices[0];
    if(choice?.finish_reason==="content_filter")throw new Error("Provider declined this request.");
    const json=JSON.parse((choice?.message.content||"").trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));
@@ -53,7 +53,7 @@ export async function directSite(client:OpenAI,model:string,task:string){
    }
    console.info("[Design] Invalid fields:",result.error.issues.map(i=>i.path.join(".")).join(","));
   }catch(e:any){
-   if(e.message==="Provider declined this request." || e.status===400 || e.name==="CancelledError")throw e;
+   if(e.message==="Provider declined this request." || e.status===400 || e.name==="CancelledError" || e.name==="AbortError" || e.name==="APIUserAbortError")throw e;
    console.info("[Design] Plan unavailable",e.status||e.name);
    if([401,403,429].includes(e.status))break;
   }
