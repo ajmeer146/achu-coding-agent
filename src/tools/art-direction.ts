@@ -78,10 +78,20 @@ export function alignDirection(task:string,d:Direction):Direction {
  const outdoors=/\b(kayaking|canoeing|cycling|hiking|travel|surf|ocean|landscape|camping|trail|coast|trekking|outdoor|nature)\b/i.test(task);
  const built=/\b(architecture|architect|construction|real estate|city|buildings)\b/i.test(task);
  const motif=music?"sound":outdoors?"horizon":built?"structure":d.motif;
- const collection=event && /^(classes|products|services|features|courses|offerings)$/i.test(d.collection)?"Programme":d.collection;
+ const repeated=/\b([a-z]{3,})\s+(?:(?:of|in|for|and|the)\s+)?\1\b/i.test(d.collection);
+ const craft=/\b(?:ceramics?|pottery|handmade|crafts?|textile|stoneware|woodwork|florist|artisan|weaving|porcelain)\b/i.test(task);
+ const collection=event && (repeated||/^(classes|products|services|features|courses|offerings)$/i.test(d.collection))?"Programme":
+   craft && /^(studios?|features|offerings)$/i.test(d.collection)?"Collection":repeated?d.collection.split(/\s+/)[0]:d.collection;
  const label=collection[0].toUpperCase()+collection.slice(1);
- const action=collection===d.collection?d.action[0].toUpperCase()+d.action.slice(1):"Explore "+collection;
- return {...d,motif,collection:label,action};
+ const action=collection===d.collection&&!repeated?d.action[0].toUpperCase()+d.action.slice(1):"Explore "+label;
+ // Reserve explicit art direction for the user. Resolve common model defaults by medium.
+ const standard=!/#|\b(?:colors?|colours?|palette|light|dark|blue|red|pink|black|white|green|orange|purple|grey|gray|yellow|gold|brown|beige|teal|navy|neon|pastel|monochrome|poster|split|spread|arch|serif|sans|mono|theme|style|layout|use|using|with)\b/i.test(task.replace(/\b(?:called|named)\s+[^,.!]+$/i,""));
+ const edition:Partial<Direction>=!standard?{}:
+   craft?{layout:"arch",type:"serif",paper:"#faf4e8",ink:"#302d24",accent:"#ba5b39"}:
+   event&&music?{layout:"poster",type:"sans",paper:"#f9f6e8",ink:"#161536",accent:"#efac42"}:
+   built?{layout:"split",type:"mono"}:
+   outdoors?{layout:"spread",type:"sans"}:{};
+ return {...d,...edition,motif,collection:label,action};
 }
 
 // A constrained offline brief for clubs. Complex requirements stay on the tool path.

@@ -21,3 +21,17 @@ test("subject imagery chooses the appropriate scene",()=>{
  assert.match(draw("jazz festival")!,/rotate/);
  assert.equal(draw("travel"),undefined);
 });
+import {clubDirection,alignDirection} from "../src/tools/art-direction.js";
+test("brief-aware defaults avoid identical compositions and repeated labels",()=>{
+ const plan={...clubDirection("Create a website for a cycling club")!,collection:"Sets of sets",action:"Explore sets of sets"};
+ const music=alignDirection("Jazz festival called Blue Hour",plan);
+ const clay=alignDirection("Ceramics studio called Clay Harbor",{...plan,collection:"Studios"});
+ assert.equal(music.collection,"Programme");
+ assert.equal(music.action,"Explore Programme");
+ assert.equal(clay.collection,"Collection");
+ assert.notEqual(music.layout,clay.layout);
+ assert.notEqual(music.paper,clay.paper);
+ const custom=alignDirection("Jazz festival with a red serif theme",plan);
+ assert.equal(custom.paper,plan.paper);
+ assert.equal(custom.layout,plan.layout);
+});
