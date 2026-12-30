@@ -78,3 +78,31 @@ test("concurrent searches isolate workspaces and share a completed index", async
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("search refreshes edits, renames, deletions and root changes without a timer", async () => {
+  const root = await fs.mkdtemp(path.join(process.cwd(), "refresh-test-"));
+  try {
+    const ws = new Workspace(root);
+    await ws.write("same.ts", "export const first = 1;");
+    const timestamp = (await fs.stat(ws.resolve("same.ts"))).mtime;
+    assert.match(await searchCode(ws, "first", "symbol"), /same.ts/);
+    await ws.writeBuffer("same.ts", Buffer.from("export const other = 1;"));
+    await fs.utimes(ws.resolve("same.ts"), timestamp, timestamp);
+    assert.match(await searchCode(ws, "other", "symbol"), /same.ts/);
+    await fs.rename(ws.resolve("same.ts"), ws.resolve("new.ts"));
+    ws.invalidateIndex();
+    assert.equal(await searchCode(ws, ".ts", "path"), "new.ts");
+    await ws.write("new.ts", "x".repeat(513 * 1024));
+    assert.match(await searchCode(ws, "other", "symbol"), /No symbols/);
+    await fs.unlink(ws.resolve("new.ts"));
+    ws.invalidateIndex();
+    assert.match(await searchCode(ws, ".ts", "path"), /No paths/);
+    await ws.write("nested/same.ts", "export const inner = 1;");
+    ws.setRoot(path.join(root,"nested"));
+    assert.equal(await searchCode(ws, ".ts", "path"), "same.ts");
+    ws.setRoot(root);
+    assert.equal(await searchCode(ws, ".ts", "path"), path.join("nested","same.ts"));
+  } finally {
+    await fs.rm(root, {recursive:true,force:true});
+  }
+});

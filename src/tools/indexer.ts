@@ -21,7 +21,7 @@ const MAX_FILE_SIZE = 500 * 1024; // 500 KB
 const MAX_INDEX_SIZE = 5000; // max files
 
 interface FileIndex {
-  mtime: number;
+  stamp: string;
   symbols: Map<string, { type: "function" | "class" | "export", line: number }>;
   imports: Map<string, number>; // imported path -> line number
 }
@@ -50,6 +50,7 @@ async function collectFiles(
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
+      if (results.length >= MAX_INDEX_SIZE) return;
       if (IGNORED.has(entry.name)) continue;
       const fullPath = path.join(dir, entry.name);
       
@@ -65,7 +66,7 @@ async function collectFiles(
       
       if (entry.isDirectory()) {
         await collectFiles(fullPath, root, results, workspace);
-      } else {
+      } else if (entry.isFile()) {
         results.push(path.relative(root, fullPath));
       }
     }
@@ -77,12 +78,18 @@ async function collectFiles(
 export class CodeIndexer {
   private files = new Map<string, FileIndex>();
   private lastIndexTime = 0;
+  private indexedRoot?: string;
+  private revision?: number;
 
   async ensureIndexed(root: string, workspace?: Workspace): Promise<void> {
     const now = Date.now();
-    // Re-index at most once every 2 seconds
-    if (now - this.lastIndexTime < 2000) return;
-    this.lastIndexTime = now;
+    const revision = workspace?.indexRevision;
+    if (root !== this.indexedRoot) {
+      this.files.clear();
+      this.indexedRoot = root;
+    } else if (revision === this.revision && now - this.lastIndexTime < 2000) {
+      return;
+    }
 
     const toIndex: string[] = [];
     await collectFiles(root, root, toIndex, workspace ?? null);
@@ -116,10 +123,14 @@ export class CodeIndexer {
       
       try {
         const fileStat = await fs.stat(absPath);
-        if (fileStat.size > MAX_FILE_SIZE) continue;
+        if (!fileStat.isFile() || fileStat.size > MAX_FILE_SIZE) {
+          this.files.delete(relPath);
+          continue;
+        }
+        const stamp = [fileStat.mtimeMs, fileStat.ctimeMs, fileStat.size, fileStat.ino].join(":");
 
         const current = this.files.get(relPath);
-        if (current && current.mtime === fileStat.mtimeMs) {
+        if (current && current.stamp === stamp) {
           continue; // Up to date
         }
 
@@ -127,19 +138,21 @@ export class CodeIndexer {
         const isSource = [".ts", ".js", ".tsx", ".jsx", ".vue", ".svelte", ".py", ".java", ".go", ".rs", ".c", ".cpp", ".cs"].includes(ext);
 
         if (!isSource) {
-          this.files.set(relPath, { mtime: fileStat.mtimeMs, symbols: new Map(), imports: new Map() });
+          this.files.set(relPath, { stamp, symbols: new Map(), imports: new Map() });
           continue;
         }
 
         const content = await fs.readFile(absPath, "utf8");
-        this.parse(relPath, content, fileStat.mtimeMs);
+        this.parse(relPath, content, stamp);
       } catch (e) {
         this.files.delete(relPath);
       }
     }
+    this.lastIndexTime = Date.now();
+    this.revision = revision;
   }
 
-  private parse(relPath: string, content: string, mtime: number) {
+  private parse(relPath: string, content: string, stamp: string) {
     const lines = content.split(/\r?\n/);
     const symbols = new Map<string, { type: "function" | "class" | "export", line: number }>();
     const imports = new Map<string, number>();
@@ -167,7 +180,7 @@ export class CodeIndexer {
       }
     });
 
-    this.files.set(relPath, { mtime, symbols, imports });
+    this.files.set(relPath, { stamp, symbols, imports });
   }
 
   getFiles(): string[] {

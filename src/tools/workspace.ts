@@ -183,6 +183,12 @@ export async function shouldIsolateNewProject(task: string, currentWorkspaceRoot
 }
 
 export class Workspace {
+  private revision = 0;
+  public get indexRevision(): number { return this.revision; }
+
+  // External tools can also invalidate after a batch rename or deletion.
+  invalidateIndex(): void { this.revision++; }
+
   public root: string;
   public parentRoot?: string;
 
@@ -199,6 +205,7 @@ export class Workspace {
     if (!this.parentRoot && resolved !== this.root && isInsideRoot(this.root, resolved)) {
       this.parentRoot = this.root;
     }
+    if (resolved !== this.root) this.invalidateIndex();
     this.root = resolved;
   }
 
@@ -385,6 +392,7 @@ export class Workspace {
 
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, content, "utf8");
+    this.invalidateIndex();
   }
 
   async writeBuffer(relativePath: string, buffer: Buffer): Promise<void> {
@@ -392,6 +400,7 @@ export class Workspace {
 
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, buffer);
+    this.invalidateIndex();
   }
 
   async list(relativePath = "."): Promise<string[]> {

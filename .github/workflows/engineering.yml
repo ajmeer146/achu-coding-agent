@@ -1,0 +1,44 @@
+name: Engineering checks
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      ALLOW_TEST_POSTGRES: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --omit=dev
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Isolated regression tests
+        env:
+          NODE_ENV: test
+        run: >-
+          node --import tsx --test --test-concurrency=1
+          tests/search-code.test.ts
+          tests/brief-recovery.test.ts
+          tests/public-output.test.ts
+          tests/model-routing-failover.test.ts
+          tests/worker-time-budget.test.ts
+          tests/website-routing.test.ts
+          tests/agent-max-steps.test.ts
+          tests/cloud-task-timeout-regression.test.ts
+          tests/interface-pages.test.ts
+          tests/design-review.test.ts
+      - run: npm run build

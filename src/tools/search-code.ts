@@ -8,9 +8,10 @@ const indexes = new WeakMap<Workspace, {
   root: string;
   index: CodeIndexer;
   pending?: Promise<void>;
+  scanningRevision?: number;
 }>();
 
-async function workspaceIndex(workspace: Workspace): Promise<CodeIndexer> {
+async function workspaceIndex(workspace: Workspace, retry = true): Promise<CodeIndexer> {
   const root = workspace.root;
   let entry = indexes.get(workspace);
   if (!entry || entry.root !== root) {
@@ -18,6 +19,8 @@ async function workspaceIndex(workspace: Workspace): Promise<CodeIndexer> {
     indexes.set(workspace, entry);
   }
   const current = entry;
+  const revision = workspace.indexRevision;
+  if (!current.pending) current.scanningRevision = revision;
   current.pending ??= current.index.ensureIndexed(root, workspace).finally(() => {
     current.pending = undefined;
   });
@@ -29,6 +32,11 @@ async function workspaceIndex(workspace: Workspace): Promise<CodeIndexer> {
   }
   if (root !== workspace.root || indexes.get(workspace) !== current) {
     throw new Error("Workspace changed during search. Please retry.");
+  }
+  // If an edit raced the shared scan, refresh once before publishing results.
+  if (revision !== workspace.indexRevision || current.scanningRevision !== workspace.indexRevision) {
+    if (retry) return workspaceIndex(workspace, false);
+    throw new Error("Workspace changed during indexing. Please retry.");
   }
   return current.index;
 }
