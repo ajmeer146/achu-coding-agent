@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
-import {newShowcase,directSite,direction} from "../src/tools/art-direction.js";
+import {newShowcase,directSite,direction,hasUnprovidedYear} from "../src/tools/art-direction.js";
 import {showcase,readable} from "../src/tools/showcase.js";
 import {verifyPaint} from "../src/tools/paint-check.js";
 import {inlinePreview} from "../src/tools/shop.js";
@@ -20,6 +20,14 @@ test("model validation and bounded fallback",async()=>{
  const client={chat:{completions:{create:async()=>({choices:[{message:{content:JSON.stringify(++attempts===1?{...fixture,paper:"url(evil)"}:fixture)}}]})}}} as any;
  assert.deepEqual(await directSite(client,PRIMARY_MODEL,"Print website"),fixture);
  assert.equal(attempts,2);
+ const dated={...fixture,title:"Design festival 2025"};
+ assert.equal(hasUnprovidedYear(dated,"Build a festival website"),true);
+ assert.equal(hasUnprovidedYear(dated,"Design festival 2025"),false);
+ for(const motif of ["structure","sound","horizon"] as const){
+  const files=showcase({...fixture,motif},true,false);
+  assert.ok(Buffer.byteLength(inlinePreview(files))<18000);
+  assert.doesNotMatch(files["index.html"],/NaN|undefined/);
+ }
  assert.equal(direction.safeParse({...fixture,title:"<script>"}).success,false);
  assert.equal(readable("#ffffff","#ffffff"),"#000000");
  client.chat.completions.create=async()=>({choices:[{finish_reason:"content_filter"}]});

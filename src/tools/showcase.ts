@@ -85,7 +85,9 @@ h1{font-size:clamp(2.25rem,10vw,4.6rem)}body{font-size:16px}}
 function figure(d:Direction,ink:string,photo:boolean){
  const seed=Array.from(d.brand+d.title).reduce((n,c)=>(n*31+c.codePointAt(0)!)>>>0,0);
  const parts=16+seed%10, tilt=seed%70-35;
+ const extra=scene(d,ink,seed);
  const symbol={
+  horizon:"",structure:"",sound:"",
   fold:'<path d="M-130 -110 124 -160 20 90 -126 133Z"/>',
   ribbon:'<path d="M-54 -84H54A84 84 0 0 1 54 84H-54A84 84 0 0 1-54 -84Z"/>',
   bloom:'<path d="M0 -173C64 -160 64 20 0 33C-64 20 -64 -160 0 -173Z"/>',
@@ -98,5 +100,32 @@ function figure(d:Direction,ink:string,photo:boolean){
   const fill=i===parts-1?ink:i%2===0?d.paper:d.accent;
   return `<g fill="${fill}" stroke="${ink}" transform="translate(0 ${offset}) rotate(${rotation.toFixed(1)})">${symbol}</g>`;
  }).join("");
- return `<figure><svg viewBox="-210 -210 420 420" aria-hidden="true"><g transform="scale(.86)">${strokes}</g><circle r="42" fill="${d.paper}"/><text text-anchor="middle" y="16" font-family="Georgia" font-size="50" fill="${ink}">${esc(Array.from(d.brand)[0])}</text></svg>${photo?'<img width="720" height="720" alt="'+esc(d.subject)+'" src="cover.webp">':""}</figure>`;
+ const abstract=`<g transform="scale(.86)">${strokes}</g><circle r="42" fill="${d.paper}"/><text text-anchor="middle" y="16" font-family="Georgia" font-size="50" fill="${ink}">${esc(Array.from(d.brand)[0])}</text>`;
+ return `<figure><svg viewBox="-210 -210 420 420" aria-hidden="true">${extra??abstract}</svg>${photo?'<img width="720" height="720" alt="'+esc(d.subject)+'" src="cover.webp">':""}</figure>`;
+}
+
+// Vector scenes are composed from validated colors and numbers only.
+function scene(d:Direction,ink:string,seed:number){
+ const repeat=(n:number,f:(i:number)=>string)=>Array.from({length:n},(_,i)=>f(i)).join("");
+ const cx=seed%140-70;
+ if(d.motif==="horizon"){
+  const ridge=repeat(7,i=>{
+   const y=i*40-65,x=Math.round(110*Math.sin(seed+i));
+   return `<path fill="${[ink,d.paper,d.accent][i%3]}" d="M-220 ${y} Q${x} ${y-122} 8 ${y} T220 ${y-9} V230H-220Z"/>`;
+  });
+  return `<circle cx="${cx}" cy="-96" r="69" fill="${d.paper}"/>${ridge}`;
+ }
+ if(d.motif==="sound"){
+  return repeat(36,i=>{
+   const h=18+Math.round(135*Math.abs(Math.sin(i*.17+seed)*Math.cos(i*.29)));
+   return `<path stroke="${i%7===0?d.paper:ink}" stroke-width="7" stroke-linecap="round" d="M${i*10-175} -${h}v${2*h}"/>`;
+  });
+ }
+ if(d.motif==="structure"){
+  return `<circle cx="${cx}" cy="-80" r="98" fill="${d.paper}"/>`+repeat(8,i=>{
+   const x=i*52-210,y=20+Math.round(120*Math.cos(seed+i*.55));
+   return `<path d="M${x} ${y}l34 -23 18 12v310h-52Z" fill="${ink}"/><path d="M${x} ${y}l34 -23v300h-34Z" fill="${d.paper}" stroke="${ink}"/>`+
+    repeat(6,j=>`<path d="M${x+5} ${y+12+j*24}l24 -16v6l-24 16Z" fill="${ink}"/>`);
+  });
+ }
 }
