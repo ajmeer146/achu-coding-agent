@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { z } from "zod";
 import type OpenAI from "openai";
 import { editorial, editorialBrief } from "./editorial.js";
@@ -40,16 +41,46 @@ const catalog = {
 };
 
 import { enquiryServer } from "./enquiries.js";
-export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void, hasPhoto=false) {
+// Choose once per new build. Draft, exported files and every page share the same stylesheet.
+function styleEdition(files:Record<string,string>, edition:number) {
+  if (edition===0) return; // Original category art direction.
+  const spread = edition===1;
+  files["styles.css"] += spread ? `
+body{background:#f9f3e7;color:#352419;font-family:Georgia,serif}
+body header strong,body main h1,body h2{font-family:Georgia,serif;font-weight:400;letter-spacing:-.045em}
+body main h1{font-style:italic;font-size:clamp(42px,6vw,96px)}
+body nav,body small{font-family:Arial,sans-serif}
+body main figure,body main figure.photo img{border-radius:4px 30% 4px 4px}
+body main a:is(.cta,.action){border-radius:0;background:#783527;color:white}
+@media(min-width:741px){body main:has(>figure){flex-direction:row-reverse;gap:6%;min-height:0}body main>figure{width:49%}body main:has(>figure)>:is(div,section){width:45%}}
+` : `
+body{background:#eef2ff;color:#172352;font-family:system-ui,sans-serif}
+body header strong,body main h1,body h2{font-family:system-ui,sans-serif;font-weight:800;letter-spacing:-.055em}
+body main:has(>figure){flex-direction:column;text-align:center;min-height:0;gap:32px}
+body main:has(>figure)>:is(div,section){width:min(100%,960px);padding:0;margin:auto}
+body main h1{font-size:clamp(40px,6vw,92px);text-wrap:balance;margin:20px auto}
+body main p{max-width:56ch;margin:16px auto}
+body main>figure{width:min(100%,760px);margin:auto;transform:none;border-radius:20px}
+body main figure.photo img{border-radius:20px}
+body main figure>img{aspect-ratio:16/9;object-fit:cover}
+body main figure:not(.photo)>svg{max-height:460px}
+body main a:is(.cta,.action){border-radius:40px;background:#303ca4;color:white}
+`;
+  files["styles.css"] += "body main a:is(.cta,.action):hover{filter:brightness(.85)}";
+}
+
+export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void, hasPhoto=false, edition = randomInt(3)) {
   const {kind,brand,text}=brief;
   if(kind!=="cup"&&kind!=="leaf"&&kind!=="cone"){
     const result=editorial(kind,brand,hasPhoto,brief.multi,contactForm(brand),formScript);
     if(brief.multi)result["enquiries.mjs"]=enquiryServer();
+    styleEdition(result,edition);
     preview?.(inlinePreview(result));
     return result;
   }
   let copy: z.infer<typeof collection> = catalog[kind];
   const draft = renderShop(kind,brand,copy);
+  styleEdition(draft,edition);
   preview?.(inlinePreview(draft));
   try {
     const res=await client.chat.completions.create({model, messages:[{role:"user",content:text+"\nWrite only JSON website copy. Shape: {artwork:{sky:hex colour string, motif:SVG path string},headline:string (2-5 words, max 40 chars),intro:string (max 110 chars),items:[{name:string (max 28 chars),note:string (max 78 chars)}]}. Exactly 3 different real "+(kind==="leaf"?"houseplants with care tips":"menu items with ingredient descriptions")+" in rose, green, golden order. Design an original decorative background icon for this brand. Use a pastel sky colour and one simple closed path inside a 48 by 48 viewBox using M L Q C Z commands and numbers only. No markup in artwork. No HTML, brand claims, prices or statistics."}],max_tokens:700,temperature:0.45,...(model.includes("nemotron")?{reasoning_effort:"low" as const}:{}),response_format:{type:"json_object"}},{maxRetries:0,timeout:10000});
@@ -77,6 +108,7 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
       result[file]=result[file].replace("<figure>",'<figure class="photo"><img src="cover.webp" alt="'+alt+'" width="720" height="720">');
     result["styles.css"]+='\n.photo{position:relative}.photo img{display:block;width:100%;height:auto;border-radius:48% 48% 12% 12%}.photo>svg{position:absolute;right:-3%;bottom:8%;width:30%;height:auto}';
   }
+  styleEdition(result,edition);
   return result;
 }
 
