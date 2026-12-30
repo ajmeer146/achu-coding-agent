@@ -20,6 +20,7 @@ details[open] summary:after{content:'−'}
 .hero p{font-size:clamp(1rem,1.42vw,1.34rem)}
 ${technical?".hero small,summary small{font-family:monospace}.hero h1{letter-spacing:-.04em}":""}
 @media(min-width:960px){
+.hero h1{font-size:clamp(2.6rem,${d.title.length>48?4.15:d.title.length>28?5.05:6.1}vw,6.6rem);line-height:1.06}
 .poster .hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3%}
 .poster figure{border-radius:0;transform:rotate(-3deg);margin:3%}
 .arch .hero{grid-template-columns:1fr 1.12fr}

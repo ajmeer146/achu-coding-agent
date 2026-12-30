@@ -1,3 +1,4 @@
+import {studioArt} from "./studio-art.js";
 import {designSystem} from "./design-system.js";
 import type {Direction} from "./art-direction.js";
 import {contactForm,formScript} from "./shop.js";
@@ -14,7 +15,7 @@ export function readable(bg:string,fg:string){
 }
 const esc=(s:string)=>s.replaceAll("&","&amp;").replaceAll('"',"&quot;");
 
-export function showcase(d:Direction,multi:boolean,photo:boolean){
+export function showcase(d:Direction,multi:boolean,photo:boolean,brief=d.subject){
  const ink=readable(d.paper,d.ink);
  const font={serif:'Georgia,serif',sans:'Arial,sans-serif',mono:'"Courier New",monospace'}[d.type];
  const styles=`
@@ -68,7 +69,7 @@ h1{font-size:clamp(2.25rem,10vw,4.6rem)}body{font-size:16px}}
 `;
  const brand=esc(d.brand);
  const route=(key:string)=>multi?key+".html":key==="menu"?"#list":"#"+key;
- const art=figure(d,ink,photo);
+ const art=figure(d,ink,photo,brief);
  const header=`<header><a class="brand" href="${multi?"index.html":"#top"}">${brand}</a><nav><a href="${route("menu")}">${esc(d.collection)}</a><a href="${route("about")}">About</a><a href="${route("contact")}">Contact ↗</a></nav></header>`;
  const hero=`<div class="hero"><div><small>${esc(d.subject)}</small><h1>${esc(d.title)}</h1><p>${esc(d.intro)}</p><a class="action" href="${route("menu")}">${esc(d.action.toLowerCase().includes(d.collection.toLowerCase()) && !/book|sign|join|buy|schedule|register|enrol|start|order|reserve|contact/i.test(d.action)?d.action:"Explore "+d.collection)}</a></div>${art}</div>`;
  const list=`<section id="list"><h2>${esc(d.collection)}</h2>${d.entries.map((item,i)=>`<details><summary><small>0${i+1}</small><b>${esc(item.name)}</b><span>${esc(item.summary)}</span></summary><p>${esc(item.detail)}</p><a href="${route("contact")}">Ask about ${esc(item.name)} ↗</a></details>`).join("")}</section>`;
@@ -83,10 +84,10 @@ h1{font-size:clamp(2.25rem,10vw,4.6rem)}body{font-size:16px}}
 }
 
 // A bounded vector vocabulary keeps provider output out of XML, CSS and executable code.
-function figure(d:Direction,ink:string,photo:boolean){
+function figure(d:Direction,ink:string,photo:boolean,brief:string){
  const seed=Array.from(d.brand+d.title).reduce((n,c)=>(n*31+c.codePointAt(0)!)>>>0,0);
  const parts=16+seed%10, tilt=seed%70-35;
- const extra=scene(d,ink,seed);
+ const extra=studioArt(brief+" "+d.subject,ink,d.paper,d.accent,seed)??scene(d,ink,seed);
  const symbol={
   horizon:"",structure:"",sound:"",
   fold:'<path d="M-130 -110 124 -160 20 90 -126 133Z"/>',

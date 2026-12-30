@@ -51,3 +51,27 @@ export function siteBriefText(task:string){
    (/^p/i.test(word)?"portfolio":/^w/i.test(word)?"website":"landing page"))
    .replace(/^(.*?\b(?:portfolio|website|landing page))\s+(?:fro|fo|fr)\s+(?=[\p{L}\d])/iu,"$1 for ");
 }
+
+// The web client historically appended an optional checklist to the task string.
+// Keep the user's text intact, including multi-line requirements and quoted delimiters.
+const knownGuidance=new Set([
+  "Lead with product photography, a clear purchase path and useful filters. Verify cart totals, quantity changes and empty state when requested.",
+  "Use project-led typography, distinct case studies and purposeful imagery. Verify project navigation and contact actions.",
+  "Show availability, location and a clear reservation path. Verify invalid dates, unavailable slots and confirmation when in scope.",
+  "Make the main task and its current state visible first. Test filters, empty data, keyboard controls and narrow tables.",
+  "Prioritize type hierarchy, reading width and meaningful navigation. Verify article links and mobile reading order.",
+  "Build around the actual product, a distinctive focal visual and one clear primary action. Verify each navigation and CTA destination.",
+  "Restaurant brief. Match dishes, food photography and menu actions to the requested cuisine. Avoid unrelated software copy and invented contact details.",
+  "Reproduce the reported defect, then verify the repaired behavior.",
+  "Check mobile layout and keyboard interaction for changed controls.",
+  "Verify response schemas, input validation and authorization.",
+  "Check compatibility with existing callers and regression tests."
+]);
+export function requestedScope(task:string){
+ const marker="\n\nVerification suggestion within the requested scope only: ";
+ const index=task.lastIndexOf(marker);
+ if(index<1)return task;
+ const tail=task.slice(index+marker.length).trim();
+ if(!knownGuidance.has(tail))return task;
+ return task.slice(0,index);
+}

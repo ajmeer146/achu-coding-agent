@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {recoverSiteFile} from "./tools/recover-site-file.js";
-import {siteBriefText} from "./tools/site-intent.js";
+import {requestedScope,siteBriefText} from "./tools/site-intent.js";
 import {panelIntent,renderPanel,draftReady} from "./tools/interface-pages.js";
 import {reviewDesign} from "./tools/design-review.js";
 import {verifyPaint} from "./tools/paint-check.js";
@@ -4513,6 +4513,8 @@ export async function runAgent(
     approvedPlan?: PlanStep[];
   }
 ): Promise<AgentResult> {
+  const originalBrief = task;
+  task = requestedScope(task);
   const sessionState = await loadSessionStateIfAvailable();
 
   const config = getModelConfig();
@@ -4840,7 +4842,7 @@ export async function runAgent(
   const { initialUserContent, imageContextPrompt, savedImagePaths } = await processAttachmentsForAgent(
     workspace,
     rawAttachments,
-    task + planContext + (hasPhoto ? "\nVerified hero photograph is available as cover.webp in the project root. Use that asset, skip stock searches and keep it in the exported site." : ""),
+    originalBrief + planContext + (hasPhoto ? "\nVerified hero photograph is available as cover.webp in the project root. Use that asset, skip stock searches and keep it in the exported site." : ""),
     activeModel
   );
 
@@ -4973,7 +4975,7 @@ export async function runAgent(
         if (activeTool === "list_directory") args = {directoryPath:"."};
         if (activeTool === "create_file") {
           if(!shopFiles){
-            shopFiles = panel ? renderPanel(panel,/\blight\b/i.test(rawBrief)) : design ? showcase(design,brief.multi,!!hasPhoto) : await composeShop(client, activeModel, preset!, direction ? undefined : options?.onPreview, !!hasPhoto,undefined,direction);
+            shopFiles = panel ? renderPanel(panel,/\blight\b/i.test(rawBrief)) : design ? showcase(design,brief.multi,!!hasPhoto,rawBrief) : await composeShop(client, activeModel, preset!, direction ? undefined : options?.onPreview, !!hasPhoto,undefined,direction);
             if(preset && direction){
               const {paper,accent,layout,type}=direction;
               const ink=readable(paper,direction.ink);

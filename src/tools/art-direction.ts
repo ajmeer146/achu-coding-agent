@@ -79,7 +79,9 @@ export function alignDirection(task:string,d:Direction):Direction {
  const built=/\b(architecture|architect|construction|real estate|city|buildings)\b/i.test(task);
  const motif=music?"sound":outdoors?"horizon":built?"structure":d.motif;
  const collection=event && /^(classes|products|services|features|courses|offerings)$/i.test(d.collection)?"Programme":d.collection;
- return {...d,motif,collection,action:collection===d.collection?d.action:"Explore "+collection};
+ const label=collection[0].toUpperCase()+collection.slice(1);
+ const action=collection===d.collection?d.action[0].toUpperCase()+d.action.slice(1):"Explore "+collection;
+ return {...d,motif,collection:label,action};
 }
 
 // A constrained offline brief for clubs. Complex requirements stay on the tool path.
