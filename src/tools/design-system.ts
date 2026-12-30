@@ -14,6 +14,7 @@ body{font-family:${body};--shape:${shape}}
 nav a{display:inline-flex;align-items:center;min-height:44px}
 :focus-visible{outline:3px solid currentColor;outline-offset:4px}
 .action,button{border-radius:var(--shape);max-width:100%;overflow-wrap:anywhere}
+.programme-note{grid-column:1/-1;margin:0 0 1.4rem;font-size:1rem}.story h2::first-letter{ text-transform:uppercase }
 summary{min-height:44px}
 details[open]{padding-inline:clamp(10px,2vw,28px);background:color-mix(in srgb,var(--pop) 10%,transparent)}
 details[open] summary:after{content:'−'}

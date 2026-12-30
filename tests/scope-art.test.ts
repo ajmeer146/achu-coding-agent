@@ -50,3 +50,11 @@ test("product claims need evidence and the next valid direction wins",async()=>{
  assert.equal(calls,2);
  assert.deepEqual(d?.entries,clean.entries);
 });
+
+import {showcase} from "../src/tools/showcase.js";
+test("unconfirmed programme descriptions are marked on both entry points",()=>{
+ const plan=clubDirection("Build a website for a jazz club")!;
+ const files=showcase(plan,true,false,"Build a jazz festival website");
+ for(const page of ["index.html","menu.html"])assert.match(files[page],/Sample events only/);
+ assert.doesNotMatch(showcase(plan,false,false,"Ceramics studio")["index.html"],/Sample events only/);
+});

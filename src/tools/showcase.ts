@@ -72,7 +72,9 @@ h1{font-size:clamp(2.25rem,10vw,4.6rem)}body{font-size:16px}}
  const art=figure(d,ink,photo,brief);
  const header=`<header><a class="brand" href="${multi?"index.html":"#top"}">${brand}</a><nav><a href="${route("menu")}">${esc(d.collection)}</a><a href="${route("about")}">About</a><a href="${route("contact")}">Contact ↗</a></nav></header>`;
  const hero=`<div class="hero"><div><small>${esc(d.subject)}</small><h1>${esc(d.title)}</h1><p>${esc(d.intro)}</p><a class="action" href="${route("menu")}">${esc(d.action.toLowerCase().includes(d.collection.toLowerCase()) && !/book|sign|join|buy|schedule|register|enrol|start|order|reserve|contact/i.test(d.action)?d.action:"Explore "+d.collection)}</a></div>${art}</div>`;
- const list=`<section id="list"><h2>${esc(d.collection)}</h2>${d.entries.map((item,i)=>`<details><summary><small>0${i+1}</small><b>${esc(item.name)}</b><span>${esc(item.summary)}</span></summary><p>${esc(item.detail)}</p><a href="${route("contact")}">Ask about ${esc(item.name)} ↗</a></details>`).join("")}</section>`;
+ const event=/\b(festival|conference|concert|exhibition|summit|convention|expo|symposium)\b/i.test(brief);
+ const sample=event?'<p class="programme-note">Programme preview · Sample events only. Dates, venues and admission are unconfirmed.</p>':"";
+ const list=`<section id="list"><h2>${esc(d.collection)}</h2>${sample}${d.entries.map((item,i)=>`<details><summary><small>0${i+1}</small><b>${esc(item.name)}</b><span>${esc(item.summary)}</span></summary><p>${esc(item.detail)}</p><a href="${route("contact")}">Ask about ${esc(item.name)} ↗</a></details>`).join("")}</section>`;
  const story=`<section id="about" class="story"><h2>${esc(d.storyTitle)}</h2><p>${esc(d.story)}</p></section>`;
  const contact=contactForm(brand).replace("<section ",'<section id="contact" ');
  function page(content:string,sub=false){
