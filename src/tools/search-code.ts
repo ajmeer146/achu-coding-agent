@@ -3,31 +3,63 @@ import path from "node:path";
 import { Workspace } from "./workspace.js";
 import { CodeIndexer } from "./indexer.js";
 
-// Global singleton indexer for the CLI process
-const globalIndexer = new CodeIndexer();
+// A workspace can change roots. Never share an index across roots or sessions.
+const indexes = new WeakMap<Workspace, {
+  root: string;
+  index: CodeIndexer;
+  pending?: Promise<void>;
+}>();
+
+async function workspaceIndex(workspace: Workspace): Promise<CodeIndexer> {
+  const root = workspace.root;
+  let entry = indexes.get(workspace);
+  if (!entry || entry.root !== root) {
+    entry = { root, index: new CodeIndexer() };
+    indexes.set(workspace, entry);
+  }
+  const current = entry;
+  current.pending ??= current.index.ensureIndexed(root, workspace).finally(() => {
+    current.pending = undefined;
+  });
+  try {
+    await current.pending;
+  } catch (error) {
+    if (indexes.get(workspace) === current) indexes.delete(workspace);
+    throw error;
+  }
+  if (root !== workspace.root || indexes.get(workspace) !== current) {
+    throw new Error("Workspace changed during search. Please retry.");
+  }
+  return current.index;
+}
 
 export async function searchCode(
   workspace: Workspace,
   query: string,
   searchType: "text" | "symbol" | "path" | "imports" = "text"
 ): Promise<string> {
-  await globalIndexer.ensureIndexed(workspace.root, workspace);
+  const root = workspace.root;
+  const index = await workspaceIndex(workspace);
+  function checkRoot() {
+    if (root !== workspace.root) throw new Error("Workspace changed during search. Please retry.");
+  }
+  checkRoot();
 
   if (searchType === "symbol") {
-    const results = globalIndexer.searchSymbols(query);
+    const results = index.searchSymbols(query);
     if (results.length === 0) return `No symbols found matching "${query}".`;
     if (results.length > 100) return results.slice(0, 100).join("\n") + `\n... (and ${results.length - 100} more)`;
     return results.join("\n");
   }
 
   if (searchType === "imports") {
-    const results = globalIndexer.searchImports(query);
+    const results = index.searchImports(query);
     if (results.length === 0) return `No imports found matching "${query}".`;
     if (results.length > 100) return results.slice(0, 100).join("\n") + `\n... (and ${results.length - 100} more)`;
     return results.join("\n");
   }
 
-  const files = globalIndexer.getFiles();
+  const files = index.getFiles();
 
   if (searchType === "path") {
     const lowerQuery = query.toLowerCase();
@@ -39,8 +71,10 @@ export async function searchCode(
 
   // Text search
   const matches: string[] = [];
+  const needle = query.toLowerCase();
 
   for (const file of files) {
+    checkRoot();
     const absolutePath = workspace.resolve(file);
     let content: string;
     try {
@@ -49,9 +83,10 @@ export async function searchCode(
       continue;
     }
 
+    checkRoot();
     const lines = content.split(/\r?\n/);
     lines.forEach((line, index) => {
-      if (line.toLowerCase().includes(query.toLowerCase())) {
+      if (line.toLowerCase().includes(needle)) {
         matches.push(`${file}:${index + 1}: ${line.trim()}`);
       }
     });

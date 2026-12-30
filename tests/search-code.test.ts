@@ -58,3 +58,23 @@ test("searchCode - incremental indexing and targeted search", async () => {
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("concurrent searches isolate workspaces and share a completed index", async () => {
+  const root = await fs.mkdtemp(path.join(process.cwd(), "index-test-"));
+  try {
+    const [one, two] = await Promise.all(["one", "two"].map(async name => {
+      const dir = path.join(root, name);
+      await fs.mkdir(dir);
+      await fs.writeFile(path.join(dir, name + ".ts"), "export const item = 1;");
+      return new Workspace(dir);
+    }));
+    const search = (ws: Workspace) => searchCode(ws, ".ts", "path");
+    assert.deepStrictEqual(await Promise.all([search(one), search(two), search(one)]),
+      ["one.ts", "two.ts", "one.ts"]);
+    assert.strictEqual(await search(two), "two.ts");
+    one.setRoot(two.root);
+    assert.strictEqual(await search(one), "two.ts");
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
