@@ -1,3 +1,4 @@
+import type {Direction} from "./art-direction.js";
 // Art direction, content and interactions are selected together.
 const concepts = {
  mandhi:["Mandhi","Arabian mandi kitchen","Slow fire. Fragrant rice.","Tender chicken, golden basmati and a bright tomato sahawiq. Choose a platter for yourself or share one across the table.","Menu","Chicken mandi|Spiced chicken with saffron rice and roasted almonds","Lamb mandi|Slow-cooked lamb with cardamom and dried lime","Family platter|Chicken and lamb over basmati, served with sahawiq and cucumber","#152b21","#fff0ce","#ffbc64",""],
@@ -16,12 +17,14 @@ export function editorialBrief(text:string){
  const kind:Kind=/restaurant/i.test(m[1])?"restaurant":/fashion|clothing/i.test(m[1])?"fashion":/portfolio/i.test(m[1])?"portfolio":/real estate/i.test(m[1])?"property":/consulting|business/i.test(m[1])?"business":"store";
  return {kind,brand:m[2]?.trim()||concepts[kind][0]};
 }
-export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,form:string,formScript:string){
- const [,label,headline,summary,section,a,b,c,paper,ink,accent,path]=concepts[kind];
+export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,form:string,formScript:string,direction?:Direction){
+ const [,label,defaultHeadline,defaultSummary,section,a,b,c,paper,ink,accent,path]=concepts[kind];
+ const headline=direction?.title??defaultHeadline;
+ const summary=direction?.intro??defaultSummary;
  const food=["mandhi","biryani","restaurant"].includes(kind);
  const personal=kind==="portfolio";
  const sale=food||kind==="fashion"||kind==="store";
- const entries=[a,b,c].map(s=>s.split("|"));
+ const entries=direction && !personal && !food && !sale ? direction.entries.slice(0,3).map(item=>[item.name,item.summary]) : [a,b,c].map(s=>s.split("|"));
  const art=(i:number)=>{
    const color=[accent,ink,personal?"#e04714":accent][i];
    const design=personal ? [
@@ -38,7 +41,7 @@ export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,for
  const browse=`<section id="list"><div class="tools"><h2>${personal?"Selected projects":section}</h2><input type="search" placeholder="Search ${section.toLowerCase()}" aria-label="Search ${section}"></div><div class="grid" id="catalog">${items}</div>${sale?'<button type="button" id="cart">Cart</button><dialog><h2>Your cart</h2><p></p><button type="button" id="dismiss">Close</button></dialog>':""}<p role="status" id="selection"></p><p hidden id="empty">No matches. Try another search.</p></section>`;
  const home=`<main><div><small><i></i> ${label}</small><h1>${personal?brand:headline}</h1><p>${summary}</p><a class="action" href="${multi?"menu.html":"#list"}">${food?"View the menu":personal?"Explore projects":"Explore "+section.toLowerCase()} <span>↗</span></a></div><figure>${visual}<figcaption>${personal?"Visual study":label} &nbsp; / &nbsp; 01</figcaption></figure></main>`;
  const gallery=`<section><h1>Gallery</h1><div class="grid">${entries.map(([name],i)=>`<a href="menu.html?item=${i}">${art(i)}${name} ↗</a>`).join("")}</div></section>`;
- const about=`<main><div><small>About ${brand}</small><h1>${label}</h1><p>${personal?"These three concept projects explore how a visual idea changes across print, mobile and identity design.":summary}</p><p>Start with ${entries[0][0]} or ask about ${entries[2][0]}.</p><a href="contact.html" class="action">Get in touch ↗</a></div><figure>${art(1)}</figure></main>`;
+ const about=direction?`<main><div><small>About ${brand}</small><h1>${direction.storyTitle}</h1><p>${direction.story}</p><a href="contact.html" class="action">Get in touch ↗</a></div><figure>${art(1)}</figure></main>`:`<main><div><small>About ${brand}</small><h1>${label}</h1><p>${personal?"These three concept projects explore how a visual idea changes across print, mobile and identity design.":summary}</p><p>Start with ${entries[0][0]} or ask about ${entries[2][0]}.</p><a href="contact.html" class="action">Get in touch ↗</a></div><figure>${art(1)}</figure></main>`;
  const contact=form.replace('class="spread"','class="spread" id="contact"').replace("<h1>Get in touch</h1>","<h2>Get in touch</h2>");
  const sections=multi?[["index","Home",home+browse],["menu",section,browse],["about","About",about],["gallery","Gallery",gallery],["contact","Contact",contact]]:[["index","Home",home+browse+contact]];
  const files:Record<string,string>={};

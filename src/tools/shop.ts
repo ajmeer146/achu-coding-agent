@@ -1,3 +1,4 @@
+import type {Direction} from "./art-direction.js";
 import { naturalSite } from "./site-intent.js";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
@@ -72,10 +73,10 @@ body main a:is(.cta,.action){border-radius:40px;background:#303ca4;color:white}
   files["styles.css"] += "body main a:is(.cta,.action):hover{filter:brightness(.85)}";
 }
 
-export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void, hasPhoto=false, edition = randomInt(3)) {
+export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void, hasPhoto=false, edition = randomInt(3),direction?:Direction) {
   const {kind,brand,text}=brief;
   if(kind!=="cup"&&kind!=="leaf"&&kind!=="cone"){
-    const result=editorial(kind,brand,hasPhoto,brief.multi,contactForm(brand),formScript);
+    const result=editorial(kind,brand,hasPhoto,brief.multi,contactForm(brand),formScript,direction);
     if(brief.multi)result["enquiries.mjs"]=enquiryServer();
     result["styles.css"]+=editionStyle(kind,edition);
     preview?.(inlinePreview(result));
@@ -166,10 +167,10 @@ try{
 `+formScript;
   return output;
 }
-function contactForm(brand:string){
+export function contactForm(brand:string){
  return `<section class="spread"><h1>Get in touch</h1><p>Prepare a message for ${brand}. Include a contact address if you need a reply.</p><form><label>Your name<input name="person" required maxlength="80"></label><label>Message<textarea name="message" required maxlength="1600"></textarea></label><button type="submit">Download enquiry</button></form></section>`;
 }
-const formScript=`
+export const formScript=`
 const form=document.querySelector("form");
 const hosted=location.protocol==="https:"&&/^(?!www\\.)[a-z0-9-]+\\.workswithachu\\.me$/.test(location.hostname);
 const endpoint=hosted?"https://www.workswithachu.me/api/site-enquiries":"/api/enquiries";

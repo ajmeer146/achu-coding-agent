@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import {verifyPaint} from "./tools/paint-check.js";
+import {newShowcase,directSite} from "./tools/art-direction.js";
+import {showcase,readable} from "./tools/showcase.js";
 
 import OpenAI from "openai";
 import chalk from "chalk";
@@ -176,6 +179,7 @@ export type AgentState = {
     snapshotManager: SnapshotManager;
     rollbackRequested?: boolean;
     taskPrompt?: string;
+    generatedSite?: boolean;
     taskScope?: TaskScope;
     designSpec?: DesignSpec | null;
     imageManifest?: ImageAssetManifest | null;
@@ -4179,6 +4183,13 @@ async function executeToolCore(workspace: Workspace, toolCall: ToolCall, state: 
             }
           }
 
+          if(state.generatedSite){
+            try{await verifyPaint(state.browserSession.getPage()!);}
+            catch{
+              state.browserVerificationPassed=false;
+              return "Browser verification failed: mobile or desktop screenshot missing or blank. Check visibility, then verify again.";
+            }
+          }
           const visualReport = await runVisualQualityChecks(state.browserSession, baseUrl);
           if (!visualReport) {
             state.browserVerificationPassed = false;
@@ -4485,7 +4496,7 @@ export async function runAgent(
 
   const config = getModelConfig();
   // Retain explicitly configured models, multimodal turns and non-web tasks.
-  const website = (isWebsiteQualityTask(task) || shortSiteBrief(task) || !!shopBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
+  const website = (newShowcase(task) || isWebsiteQualityTask(task) || shortSiteBrief(task) || !!shopBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
   let activeModel = config.name;
   if (website && config.name === PRIMARY_MODEL && config.baseURL === "https://integrate.api.nvidia.com/v1") {
     activeModel = websiteModel(task);
@@ -4733,6 +4744,16 @@ export async function runAgent(
     console.log(chalk.magenta(`[Phase 13] Design Intelligence: ${p13DesignSpec.direction} / ${p13DesignSpec.productType}`));
   }
 
+  const freshSite = website && !sessionState && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
+    fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name));
+  const preset = freshSite ? shopBrief(task) : null;
+  const rawBrief=task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
+  // Explicit product workflows keep their specialized controls or full tool plan.
+  const designable = freshSite && (!preset || !["cup","leaf","cone"].includes(preset.kind)) && newShowcase(rawBrief);
+  if(designable)options?.onProgress?.(2,"Designing pages and artwork","Choosing typography, content and composition");
+  const direction=designable ? await directSite(client,config.name,rawBrief) : undefined;
+  const design=preset?undefined:direction;
+  const brief=design ? {brand:design.brand,multi:!/(landing page|single[ -]?page|one[ -]?page)/i.test(rawBrief)} : preset;
   // Visual Intelligence: Auto-provision genuine photographic assets for UI tasks requiring real imagery
   const photo = options?.siteImage && !existingProjectInfo.hasProject && !sessionState &&
     !options.approvedPlan && !options.attachments?.length ? Buffer.from(options.siteImage,"base64") : null;
@@ -4743,7 +4764,7 @@ export async function runAgent(
     state.executionLedger?.filesModified.add("cover.webp");
     state.completedTasks.add("create_file:cover.webp");
     if (p13DesignSpec) p13DesignSpec.visualAssets=[];
-  } else if (!(website && !existingProjectInfo.hasProject && !sessionState && !options?.approvedPlan && !requestedVerification && shopBrief(task)) && p13DesignSpec && p13DesignSpec.visualAssets && p13DesignSpec.visualAssets.length > 0) {
+  } else if (!brief && p13DesignSpec && p13DesignSpec.visualAssets && p13DesignSpec.visualAssets.length > 0) {
     console.log(chalk.cyan(`[Visual Intelligence] Auto-provisioning genuine photographic assets for ${p13DesignSpec.productType}...`));
     try {
       const manifest = await provisionVisualAssets(workspace.root, p13DesignSpec.productType, task);
@@ -4769,11 +4790,10 @@ export async function runAgent(
   console.log(chalk.cyan(`[50 Principles] ${principlesEval.summary}`));
 
   const MAX_MESSAGE_HISTORY = 60;
-  const brief = website && !sessionState && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
-    fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name) || (hasPhoto && name==="cover.webp"))
-    ? shopBrief(task) : null;
+
+  state.generatedSite=!!brief;
   const pages = ["index.html","styles.css","script.js"];
-  if (brief?.multi) pages.push("menu.html","about.html","gallery.html","contact.html","enquiries.mjs");
+  if (brief?.multi) pages.push("menu.html","about.html",...(design?[]:["gallery.html"]),"contact.html","enquiries.mjs");
   if (brief) {
     const steps = ["list_directory", ...pages, "start_app","open_browser","browser_verify","close_browser","stop_app"];
     state.currentPlan = steps.map((name,i)=>({
@@ -4918,7 +4938,7 @@ export async function runAgent(
     try {
       const writingSite = website && activeTool === "create_file" && activeStep?.target && state.phase !== "recover";
       const turn = writingSite ? [...messages, {role: "user" as const, content:
-        "Design for the user's actual subject. Page type alone is not a business category. Use a concrete subject-specific headline, one working primary action, and relevant navigation. Avoid invented social proof, example.com, placeholder cards and generic SaaS copy. If no matching photo exists, draw custom inline SVG for this subject. Use a compact responsive hero, distinct display and body typography and visible controls. " +
+        "First honor all requested functionality, routes and constraints. Choose an individual art direction for this audience: editorial, kinetic, quiet, tactile, or technical. Use distinctive color and composition tied to the content. Do not apply the same centered hero and three cards to every brief. Keep one cohesive type scale, spacing system, working navigation and clear focus states across pages. Do not make false signup, booking or payment confirmations. Design for the user's actual subject. Page type alone is not a business category. Use a concrete subject-specific headline, one working primary action, and relevant navigation. Avoid invented social proof, example.com, placeholder cards and generic SaaS copy. If no matching photo exists, draw custom inline SVG for this subject. Use a compact responsive hero, distinct display and body typography and visible controls. " +
         "Current planned file: " + activeStep.target + ". If the workspace was inspected and the file is absent, create it now. Keep CSS and JS in their own planned files. Do not repeat discovery."}] : messages;
       if (brief && activeStep && activeTool && state.phase !== "recover" && !dispatched.has(activeStep.id)
           && ["list_directory","create_file","start_app","open_browser","browser_verify","close_browser","stop_app"].includes(activeTool)
@@ -4927,13 +4947,22 @@ export async function runAgent(
         let args: Record<string, unknown> = {};
         if (activeTool === "list_directory") args = {directoryPath:"."};
         if (activeTool === "create_file") {
-          shopFiles ??= await composeShop(client, activeModel, brief, options?.onPreview, !!hasPhoto);
+          if(!shopFiles){
+            shopFiles = design ? showcase(design,brief.multi,!!hasPhoto) : await composeShop(client, activeModel, preset!, options?.onPreview, !!hasPhoto,undefined,direction);
+            if(preset && direction){
+              const {paper,accent,layout,type}=direction;
+              const ink=readable(paper,direction.ink);
+              const button=readable(accent,paper);
+              shopFiles["styles.css"]+=`body.${preset.kind}{--paper:${paper};--ink:${ink};--accent:${accent}}body main h1{font-family:${type==="serif"?"Georgia,serif":type==="mono"?"monospace":"Arial,sans-serif"}}body button,body .action{color:${button};background:${accent}}@media(min-width:900px){body main{flex-direction:${layout==="spread"?"row-reverse":"row"}}body main figure>:first-child{border-radius:${layout==="arch"?"50% 50% 5% 5%":layout==="poster"?"0":"24px"}}}`;
+            }
+            if(design)options?.onPreview?.(inlinePreview(shopFiles));
+          }
           args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
         }
         if (activeTool === "browser_verify") {
             const heading = shopFiles?.["index.html"]?.match(/<h1>([^<]+)<\/h1>/)?.[1];
             const label = shopFiles?.["index.html"]?.match(/<small><i><\/i> ([^<]+)<\/small>/)?.[1];
-            const targets = [...new Set([brief.brand,heading,label].filter(Boolean))];
+            const targets = [...new Set([brief.brand,design?.title ?? heading,label].filter(Boolean))];
             args = {targets:targets.map(text=>({type:"text",text,required:true}))};
           }
         response = {content:"",toolCalls:[{id:"shop_"+step,type:"function",function:{name:activeTool,arguments:JSON.stringify(args)}}]};
