@@ -83,4 +83,6 @@ test("name-only directions preserve the supplied identity and reject invented na
  const d=await directSite(client as never,PRIMARY_MODEL,"build niva landing page");
  assert.equal(d?.brand,"Niva");
  assert.equal(d?.title,"Niva");
+ assert.doesNotMatch(JSON.stringify(d),/Print studio|Letterpress|Offset/);
+ assert.equal(d?.collection,"Conversations");
 });

@@ -33,6 +33,7 @@ body.spread .hero{grid-template-columns:1.22fr 1fr}
 .hero>div{min-width:0;container-type:inline-size}
 .hero h1{text-wrap:balance;font-size:clamp(1.85rem,min(${d.title.length>48?4.15:d.title.length>28?5.05:6.1}vw,${Math.floor(149/Math.max(1,longest))}cqi),6.6rem)}
 @media(max-width:740px){.hero h1{font-size:clamp(1.85rem,min(11vw,${Math.floor(149/Math.max(1,longest))}cqi),4.6rem)}}
+${d.title===d.brand && longest<12?".hero h1{font-size:clamp(2.2rem,"+Math.min(32,Math.floor(142/longest))+"cqi,10rem);letter-spacing:-.065em;margin-block:.12em}":""}
 @media(max-width:480px){.hero h1{overflow-wrap:anywhere}nav{gap:4px 12px}.action{padding-inline:18px}}
 `;
 }

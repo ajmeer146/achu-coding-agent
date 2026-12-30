@@ -46,11 +46,22 @@ export async function directSite(client:OpenAI,model:string,task:string,hasLocal
    if(choice?.finish_reason==="content_filter")throw new Error("Provider declined this request.");
    const json=JSON.parse((choice?.message.content||"").trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));
    if(json?.custom)return;
-   if(json?.brandOnly===true && !hasLocalDesign && typeof json.brand==="string"){
+   if((json?.brandOnly===true || /^brand introduction$/i.test(json?.subject)) && !hasLocalDesign && typeof json.brand==="string"){
     const brand=json.brand.trim();
     if(!brand || !task.toLowerCase().includes(brand.toLowerCase()))continue;
-    json.brand=brand;
-    json.title=brand;
+    // Only visual choices are grounded when a name is the entire brief.
+    Object.assign(json,{
+     brand,title:brand,subject:"Open for conversation",
+     motif:["ribbon","orbit","bloom","fold"].includes(json.motif)?json.motif:"ribbon",
+     intro:"Have a question, an idea or something to share with "+brand+"? Start here.",
+     collection:"Conversations",action:"Choose a topic",
+     entries:[
+      {name:"Ask a question",summary:"What would you like to know?",detail:"Include any context that might change the answer, and where to reach you."},
+      {name:"Collaborate",summary:"Share the idea you have in mind.",detail:"Introduce yourself, outline the project and suggest a first step together."},
+      {name:"Give feedback",summary:"Tell us what caught your attention.",detail:"Mention what worked for you and one thing you would change."}
+     ],
+     storyTitle:"A note for "+brand.slice(0,48),story:"Choose a topic above or write freely below. Download your note to review and share directly with "+brand+". Nothing is sent automatically."
+    });
    }
    // A title such as “Grid North 2025” must not invent an event year.
    const result=direction.safeParse(json && named && !/\b(with|and|in|using|for|include)\b/i.test(named)
