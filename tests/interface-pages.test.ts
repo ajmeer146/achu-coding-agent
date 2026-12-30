@@ -48,3 +48,12 @@ for(const mode of ["logs","login"] as const)test(mode+" mobile and desktop inter
  }
  }finally{await b.close()}
 });
+import {clubDirection, directSite} from "../src/tools/art-direction.js";
+test("offline club briefs preserve the subject and explicit requirements",async()=>{
+ const client={chat:{completions:{create:async()=>{throw Error("timeout")}}}} as any;
+ const plan=await directSite(client,"test","Build a vibrant website for a kayaking club called Tidal");
+ assert.equal(plan?.brand,"Tidal");
+ assert.equal(plan?.motif,"horizon");
+ assert.equal(clubDirection("Create a website for a photography club")?.layout,"poster");
+ assert.equal(clubDirection("Create a website for a photography club with member accounts"),undefined);
+});

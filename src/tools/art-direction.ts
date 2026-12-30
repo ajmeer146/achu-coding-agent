@@ -28,15 +28,16 @@ const instructions = [
  "Use 3 distinct entries. Colors 6 hex digits, ink high contrast on paper, accent vivid. Choose an abstract graphic motif and purposeful composition, e.g. athletic poster, fashion spread, architectural arch. Use sound for performing arts, horizon for outdoor subjects, structure for architecture. Treat schedules, sessions, products and offerings as editable concepts. Do not assert unverifiable business history, policies, durations, credentials, delivery, venue or location. Never invent dates, years, participant counts, schedules, terms, availability, facilities or fees. The action opens the collection, never imply a signup or booking. Keep title under 60 characters, subject and labels under 28, summary under 105, detail under 160, story under 300."
 ].join("\n");
 export async function directSite(client:OpenAI,model:string,task:string,hasLocalDesign=false){
+ const reserve=hasLocalDesign?undefined:clubDirection(task);
  const models=model===PRIMARY_MODEL||model===FALLBACK_MODEL?[FALLBACK_MODEL,PRIMARY_MODEL]:[model];
  const concepts=["type-led high contrast poster","asymmetric split with oversized type","art-first editorial spread","soft arch with sculptural art"];
  const suggestion=concepts[randomInt(concepts.length)];
- for(const id of hasLocalDesign?models.slice(0,1):models){
+ for(const id of (hasLocalDesign||reserve)?models.slice(0,1):models){
   try{
    const r=await client.chat.completions.create({model:id,temperature:0.68,max_tokens:1900,response_format:{type:"json_object"}, ...({chat_template_kwargs:{enable_thinking:false}}),
     ...(id.includes("nemotron")?{reasoning_effort:"low" as const}:{}),
     messages:[{role:"system",content:instructions+" Unless the brief suggests another direction, consider this composition: "+suggestion+"."},{role:"user",content:task}]},
-    {timeout:hasLocalDesign?9500:id===FALLBACK_MODEL?20000:25000,maxRetries:0});
+    {timeout:(hasLocalDesign||reserve)?9500:id===FALLBACK_MODEL?20000:25000,maxRetries:0});
    const choice=r.choices[0];
    if(choice?.finish_reason==="content_filter")throw new Error("Provider declined this request.");
    const json=JSON.parse((choice?.message.content||"").trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));
@@ -58,6 +59,8 @@ export async function directSite(client:OpenAI,model:string,task:string,hasLocal
    if([401,403,429].includes(e.status))break;
   }
  }
+ if(reserve)console.info("[Design] Using local club direction");
+ return reserve;
 }
 
 export function hasUnprovidedYear(plan:Direction,task:string){
@@ -68,9 +71,31 @@ export function hasUnprovidedYear(plan:Direction,task:string){
 export function alignDirection(task:string,d:Direction):Direction {
  const event=/\b(festival|concert|conference|convention|summit|expo|exhibition|symposium)\b/i.test(task);
  const music=/\b(music|jazz|dance|concert|dj|sound|audio|choir|singer|piano|recording|band|orchestra)\b/i.test(task);
- const outdoors=/\b(cycling|hiking|travel|surf|ocean|landscape|camping|trail|coast|trekking|outdoor|nature)\b/i.test(task);
+ const outdoors=/\b(kayaking|canoeing|cycling|hiking|travel|surf|ocean|landscape|camping|trail|coast|trekking|outdoor|nature)\b/i.test(task);
  const built=/\b(architecture|architect|construction|real estate|city|buildings)\b/i.test(task);
  const motif=music?"sound":outdoors?"horizon":built?"structure":d.motif;
  const collection=event && /^(classes|products|services|features|courses|offerings)$/i.test(d.collection)?"Programme":d.collection;
  return {...d,motif,collection,action:collection===d.collection?d.action:"Explore "+collection};
+}
+
+// A constrained offline brief for clubs. Complex requirements stay on the tool path.
+export function clubDirection(task:string):Direction|undefined{
+ const match=/^(?:please )?(?:build|create|make|design|generate) (?:a |an )?(?:vibrant |beautiful |modern |premium |colorful )?(?:website|site|landing page) for (?:a |an |our )?([a-z][a-z -]{1,32}?) club(?: (?:called|named) ([\p{L}0-9][\p{L}0-9 '-]{0,32}))?[.!]?$/iu.exec(task.trim());
+ if(!match||/\b(with|including|and|plus|using|add|in|with)\b/i.test(match[0]))return;
+ const topic=match[1].trim();
+ const water=/kayak|canoe|rowin|surf|sailing|paddle/i.test(topic);
+ const arts=/music|choir|jazz|art|film|photography|book/i.test(topic);
+ const brand=match[2]?.trim()||topic[0].toUpperCase()+topic.slice(1)+" Club";
+ const result=direction.safeParse({
+ brand,subject:topic+" club",title:water?"Meet on the water.":arts?"A place to share your practice.":"Make time for "+topic+".",
+ intro:water?"Find your crew for "+topic+", from a first launch to a longer day exploring the shoreline.":"Find people who share your interest in "+topic+". Start with an introduction, try a group session or bring your own idea.",
+ layout:arts?"poster":"spread",type:arts?"serif":"sans",paper:arts?"#ffe5cf":"#e4f7f4",ink:arts?"#39184a":"#08283e",accent:arts?"#f77856":"#ffb23f",motif:water?"horizon":arts?"sound":"orbit",
+ collection:"Sessions",action:"Explore sessions",
+ entries:[
+ {name:water?"First launch":"Introductions",summary:"New to "+topic+"? Start here.",detail:water?"Ask about the launch point, equipment and support for first-timers before choosing a date.":"Tell the group what drew you to "+topic+" and ask what to bring to your first meeting."},
+ {name:water?"Shoreline loop":"Group practice",summary:water?"A shorter route along the shore.":"Choose one skill to work on together.",detail:water?"Check the route length, conditions and meeting point with the organiser.":"Suggest a focus for the next "+topic+" session and find others at a similar level."},
+ {name:water?"Day trips":"Member projects",summary:water?"Plan a longer outing with the group.":"Bring an idea to the club.",detail:water?"Share your preferred stretch of water and experience level so the group can plan the route.":"Outline your "+topic+" project, the help you need and how others can participate."}],
+ storyTitle:"Why we meet",story:"The hardest part of starting "+topic+" can be finding someone to go with. "+brand+" brings newcomers and regulars together around a shared plan. Choose a session and send the group your questions."
+ });
+ return result.success?result.data:undefined;
 }

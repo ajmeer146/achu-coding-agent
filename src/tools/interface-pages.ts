@@ -49,7 +49,7 @@ window.addEventListener("offline",()=>record("Network disconnected","Warning"));
 record("Log viewer opened");record(navigator.onLine?"Browser online":"Browser offline",navigator.onLine?"Info":"Warning");
 `;
 const login=`<main><section class="auth"><figure><svg viewBox="0 0 420 480" aria-hidden="true">${Array.from({length:20},(_,i)=>'<path transform="rotate('+i*9+' 210 240)" d="M60 240C60 55 360 55 360 240S60 425 60 240Z" fill="none" stroke="#29204f" stroke-width="3"/>').join("")}<circle cx="210" cy="240" r="58" fill="#eaff9e"/></svg></figure>
-<form><strong>Orbit</strong><h1>Welcome back</h1><p>Sign in · Interface preview. Use sample details only.</p>
+<form><strong>Orbit</strong><h1>Login</h1><p>Sign in · Interface preview. Use sample details only.</p>
 <label>Email address<input type="email" autocomplete="off" required placeholder="name@domain.com"></label>
 <label>Password<input type="password" required minlength="8" autocomplete="off" placeholder="8 characters minimum"></label>
 <button type="button" aria-pressed="false">Show password</button><button class="primary" type="submit">Sign in</button><output role="status"></output></form></section></main>`;
