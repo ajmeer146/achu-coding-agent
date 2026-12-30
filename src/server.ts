@@ -547,6 +547,7 @@ app.post("/api/companion/tasks", async (req, res) => {
     const baseline = await captureWorkspaceBaseline(ws, taskId);
 
     const dummyClient: ClientConnection = {
+      completionTicket: typeof req.body.completionTicket === "string" && /^[a-f0-9]{64}$/.test(req.body.completionTicket) ? req.body.completionTicket : undefined,
       ws: null as any,
       workspaceRoot: effectiveRoot,
       currentTaskId: taskId,
@@ -604,6 +605,7 @@ app.get("/api/companion/tasks/:taskId", (req, res) => {
 });
 
 interface ClientConnection {
+  completionTicket?: string;
   ws: WebSocket;
   workspaceRoot: string | null;
   currentTaskId: string | null;
@@ -1829,6 +1831,7 @@ async function runAgentWithWorkspace(
 
     if (taskRecord.status !== "CANCELLED") {
       taskRecord.status = effectiveSuccess ? "COMPLETED" : (hasChanges ? "PARTIAL" : "FAILED");
+      if (effectiveSuccess && client.completionTicket) void reportLocalCompletion(client.completionTicket);
     }
     
     if (client.workspaceRoot) {
@@ -1949,4 +1952,19 @@ if (process.env.NODE_ENV !== "test" && !process.env.ACHU_DISABLE_AUTO_LISTEN) {
     console.log(`Achu Workspace server running at http://${HOST}:${PORT}`);
     console.log(`[Companion] Ready — pairing token loaded from secure storage`);
   });
+}
+
+
+async function reportLocalCompletion(ticket: string) {
+  for (const delay of [0, 5000, 30000, 120000]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    try {
+      const res = await fetch("https://www.workswithachu.me/api/coding-agent/local-finished", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
+        headers: {"x-task-ticket": ticket},
+      });
+      if (res.ok || res.status === 404) return;
+    } catch { /* Retry without affecting the completed task. */ }
+  }
+  console.warn("Local completion notification unavailable");
 }

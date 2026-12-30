@@ -510,6 +510,29 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
     }
   }
 
+// Independent retries must never rerun the user's build.
+export const finishAgentTask = schemaTask({
+  id: "coding-agent-finish",
+  schema: z.object({runId: z.string().startsWith("run_")}),
+  retry: {maxAttempts: 8, minTimeoutInMs: 5000, maxTimeoutInMs: 120000, factor: 2},
+  run: async ({runId}) => {
+    const secret = process.env.DEPLOYMENT_SECRET?.trim();
+    if (!secret) throw new Error("Orchestration unavailable");
+    const res = await fetch("https://www.workswithachu.me/api/coding-agent/finish", {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(25000),
+      headers: {"content-type": "application/json", "x-orchestration-secret": secret},
+      body: JSON.stringify({runId}),
+    });
+    if (res.status === 404) return {tracked:false};
+    if (res.status !== 200 || !(await res.json()).ok) throw new Error("Completion pending: " + res.status);
+    return {tracked:true};
+  },
+});
+
+async function queueCompletion(runId: string) {
+  await finishAgentTask.trigger({runId}, {delay: "5s", idempotencyKey: "finish-" + runId});
+}
+
 export const codingAgentTask = schemaTask({
   id: "coding-agent-run",
   schema: AgentTaskPayloadSchema,
@@ -521,5 +544,7 @@ export const codingAgentTask = schemaTask({
     maxTimeoutInMs: 300000, // 5 minutes
     factor: 2,
   },
+  onSuccess: async ({ctx}) => queueCompletion(ctx.run.id),
+  onFailure: async ({ctx}) => queueCompletion(ctx.run.id),
   run: executeAgentTask,
 });
