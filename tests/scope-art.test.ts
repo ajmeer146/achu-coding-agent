@@ -35,3 +35,18 @@ test("brief-aware defaults avoid identical compositions and repeated labels",()=
  assert.equal(custom.paper,plan.paper);
  assert.equal(custom.layout,plan.layout);
 });
+
+import {ungroundedClaim,directSite} from "../src/tools/art-direction.js";
+test("product claims need evidence and the next valid direction wins",async()=>{
+ const clean=clubDirection("Build a website for a ceramics club")!;
+ const invalid={...clean,entries:clean.entries.map(e=>({...e,summary:"Wheel-thrown and dishwasher safe"}))};
+ assert.ok(ungroundedClaim(invalid,"Ceramics"));
+ assert.ok(!ungroundedClaim(invalid,"Dishwasher-safe pottery"));
+ assert.ok(ungroundedClaim(invalid,"Not dishwasher safe"));
+ let calls=0;
+ const client={chat:{completions:{create:async()=>({choices:[{message:{content:JSON.stringify(++calls===1?invalid:clean)}}]})}}} as any;
+ const {PRIMARY_MODEL}=await import("../src/router.js");
+ const d=await directSite(client,PRIMARY_MODEL,"Create a website for a ceramics studio");
+ assert.equal(calls,2);
+ assert.deepEqual(d?.entries,clean.entries);
+});
