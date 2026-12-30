@@ -1,4 +1,5 @@
 import type OpenAI from "openai";
+import {randomInt} from "node:crypto";
 import {z} from "zod";
 import {PRIMARY_MODEL,FALLBACK_MODEL} from "../router.js";
 
@@ -28,23 +29,28 @@ const instructions = [
 ].join("\n");
 export async function directSite(client:OpenAI,model:string,task:string){
  const models=model===PRIMARY_MODEL||model===FALLBACK_MODEL?[FALLBACK_MODEL,PRIMARY_MODEL]:[model];
+ const concepts=["type-led high contrast poster","asymmetric split with oversized type","art-first editorial spread","soft arch with sculptural art"];
+ const suggestion=concepts[randomInt(concepts.length)];
  for(const id of models){
   try{
    const r=await client.chat.completions.create({model:id,temperature:0.68,max_tokens:1900,response_format:{type:"json_object"}, ...({chat_template_kwargs:{enable_thinking:false}}),
     ...(id.includes("nemotron")?{reasoning_effort:"low" as const}:{}),
-    messages:[{role:"system",content:instructions},{role:"user",content:task}]},
+    messages:[{role:"system",content:instructions+" Unless the brief suggests another direction, consider this composition: "+suggestion+"."},{role:"user",content:task}]},
     {timeout:id===FALLBACK_MODEL?20000:25000,maxRetries:0});
    const choice=r.choices[0];
    if(choice?.finish_reason==="content_filter")throw new Error("Provider declined this request.");
    const json=JSON.parse((choice?.message.content||"").trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));
    if(json?.custom)return;
    const result=direction.safeParse(json);
-   if(result.success)return result.data;
+   if(result.success){
+    console.info("[Design] Validated site direction",id===FALLBACK_MODEL?"Lightning":id===PRIMARY_MODEL?"Super VL":"configured model");
+    return result.data;
+   }
    console.info("[Design] Invalid fields:",result.error.issues.map(i=>i.path.join(".")).join(","));
   }catch(e:any){
    if(e.message==="Provider declined this request." || e.status===400 || e.name==="CancelledError")throw e;
    console.info("[Design] Plan unavailable",e.status||e.name);
-   if([400,401,403,429].includes(e.status))break;
+   if([401,403,429].includes(e.status))break;
   }
  }
 }

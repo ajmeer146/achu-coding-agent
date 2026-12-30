@@ -4751,7 +4751,9 @@ export async function runAgent(
   // Explicit product workflows keep their specialized controls or full tool plan.
   const designable = freshSite && (!preset || !["cup","leaf","cone"].includes(preset.kind)) && newShowcase(rawBrief);
   if(designable)options?.onProgress?.(2,"Designing pages and artwork","Choosing typography, content and composition");
-  const direction=designable ? await directSite(client,config.name,rawBrief) : undefined;
+  // The cloud coding model may be optimized for tool calls rather than structured creative briefs.
+  const designModel=config.baseURL==="https://integrate.api.nvidia.com/v1" ? FALLBACK_MODEL : config.name;
+  const direction=designable ? await directSite(client,designModel,rawBrief) : undefined;
   const design=preset?undefined:direction;
   const brief=design ? {brand:design.brand,multi:!/(landing page|single[ -]?page|one[ -]?page)/i.test(rawBrief)} : preset;
   // Visual Intelligence: Auto-provision genuine photographic assets for UI tasks requiring real imagery
@@ -4948,14 +4950,14 @@ export async function runAgent(
         if (activeTool === "list_directory") args = {directoryPath:"."};
         if (activeTool === "create_file") {
           if(!shopFiles){
-            shopFiles = design ? showcase(design,brief.multi,!!hasPhoto) : await composeShop(client, activeModel, preset!, options?.onPreview, !!hasPhoto,undefined,direction);
+            shopFiles = design ? showcase(design,brief.multi,!!hasPhoto) : await composeShop(client, activeModel, preset!, direction ? undefined : options?.onPreview, !!hasPhoto,undefined,direction);
             if(preset && direction){
               const {paper,accent,layout,type}=direction;
               const ink=readable(paper,direction.ink);
               const button=readable(accent,paper);
               shopFiles["styles.css"]+=`body.${preset.kind}{--paper:${paper};--ink:${ink};--accent:${accent}}body main h1{font-family:${type==="serif"?"Georgia,serif":type==="mono"?"monospace":"Arial,sans-serif"}}body button,body .action{color:${button};background:${accent}}@media(min-width:900px){body main{flex-direction:${layout==="spread"?"row-reverse":"row"}}body main figure>:first-child{border-radius:${layout==="arch"?"50% 50% 5% 5%":layout==="poster"?"0":"24px"}}}`;
             }
-            if(design)options?.onPreview?.(inlinePreview(shopFiles));
+            if(direction)options?.onPreview?.(inlinePreview(shopFiles));
           }
           args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
         }
