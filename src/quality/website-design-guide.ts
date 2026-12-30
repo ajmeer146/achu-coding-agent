@@ -1637,6 +1637,21 @@ export function evaluateWebsiteQuality(params: {
   const blockers: string[] = [];
 
   const text = (params.visibleText || "").trim();
+  const request = params.task.split("\n\nVerification suggestion")[0];
+  if (/\b(?:website|landing page|portfolio|site)\b/i.test(request) && !/\b(?:edit|fix|update|existing|review)\b/i.test(request)) {
+    if (/\b(?:mandhi|mandi|biryani|biriyani|kuzhimandhi)\b/i.test(request)
+        && (!/\b(?:menu|rice|chicken|platters?|dishes|dining|basmati|lamb)\b/i.test(text)
+          || /transform your workspace|boost your productivity|design tools for modern creators/i.test(text))) {
+      blockers.push("The food brief requires cuisine-specific copy, dishes and menu actions. Remove workspace marketing.");
+    }
+    if (/\bportfolio\b/i.test(request) && /\bproject name\b|a brief description of the project|[\w.-]+@example\.com/i.test(text)) {
+      blockers.push("Replace portfolio placeholders with clearly identified concept work and an enquiry action. Never invent a contact address.");
+    }
+    if (!/\b(?:saas|software|productivity|workspace)\b/i.test(request)
+        && /transform your workspace|join thousands of creators who have elevated/i.test(text)) {
+      blockers.push("Unrelated productivity boilerplate. Rebuild the page around the subject of the brief.");
+    }
+  }
   const wordCount = text ? text.split(/\s+/).length : 0;
   const headings = params.headings || [];
   const buttons = params.buttons || [];

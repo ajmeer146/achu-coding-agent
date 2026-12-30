@@ -4917,7 +4917,9 @@ export async function runAgent(
     let response: { content: string; toolCalls: ToolCall[]; modelUsed?: string };
     try {
       const writingSite = website && activeTool === "create_file" && activeStep?.target && state.phase !== "recover";
-      const turn = writingSite ? [...messages, {role: "user" as const, content: "Current planned file: " + activeStep.target + ". If the workspace was inspected and the file is absent, create it now. Keep CSS and JS in their own planned files. Do not repeat discovery."}] : messages;
+      const turn = writingSite ? [...messages, {role: "user" as const, content:
+        "Design for the user's actual subject. Page type alone is not a business category. Use a concrete subject-specific headline, one working primary action, and relevant navigation. Avoid invented social proof, example.com, placeholder cards and generic SaaS copy. If no matching photo exists, draw custom inline SVG for this subject. Use a compact responsive hero, distinct display and body typography and visible controls. " +
+        "Current planned file: " + activeStep.target + ". If the workspace was inspected and the file is absent, create it now. Keep CSS and JS in their own planned files. Do not repeat discovery."}] : messages;
       if (brief && activeStep && activeTool && state.phase !== "recover" && !dispatched.has(activeStep.id)
           && ["list_directory","create_file","start_app","open_browser","browser_verify","close_browser","stop_app"].includes(activeTool)
           && (activeTool !== "create_file" || pages.includes(activeStep.target || ""))) {
@@ -4928,7 +4930,12 @@ export async function runAgent(
           shopFiles ??= await composeShop(client, activeModel, brief, options?.onPreview, !!hasPhoto);
           args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
         }
-        if (activeTool === "browser_verify") args = {targets:[{type:"text",text:brief.brand,required:true}]};
+        if (activeTool === "browser_verify") {
+            const heading = shopFiles?.["index.html"]?.match(/<h1>([^<]+)<\/h1>/)?.[1];
+            const label = shopFiles?.["index.html"]?.match(/<small><i><\/i> ([^<]+)<\/small>/)?.[1];
+            const targets = [...new Set([brief.brand,heading,label].filter(Boolean))];
+            args = {targets:targets.map(text=>({type:"text",text,required:true}))};
+          }
         response = {content:"",toolCalls:[{id:"shop_"+step,type:"function",function:{name:activeTool,arguments:JSON.stringify(args)}}]};
       } else if (writingSite) response = await callModel(client, activeModel, turn, true);
       else response = await callModel(client, activeModel, messages);

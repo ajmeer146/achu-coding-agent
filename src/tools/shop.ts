@@ -1,7 +1,8 @@
+import { naturalSite } from "./site-intent.js";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import type OpenAI from "openai";
-import { editorial, editorialBrief } from "./editorial.js";
+import { editorial, editorialBrief, editionStyle } from "./editorial.js";
 
 const line = (max: number) => z.string().trim().min(2).max(max).regex(/^[^<>&{}\x00-\x1f]+$/);
 const collection = z.object({
@@ -17,6 +18,8 @@ export function shopBrief(task: string) {
   const raw = task.split("\n\nVerification suggestion within the requested scope only:")[0].trim();
   const text = raw.replace(/\bmulti[ -]?page\s+/i,"").replace(/\s+(?:with|including) (?:home|about|menu|gallery|contact)(?:[,\s]+(?:and\s+)?(?:home|about|menu|gallery|contact))+(?: pages?)?[.!]?$/i,"");
   const match = /^(?:(?:build|make|create|design|generate)\s+)?(?:an?\s+)?(?:(?:website|landing page) for (?:an? )?)?(?:(?:colorful|colourful|artisan|premium|elegant|modern|cute|beautiful|attractive|simple|local|small) )*(ice[ -]?cream|gelato|coffee|plant|houseplant)(?: shop| store| parlou?r| cafe| nursery)?(?: website| landing page)?(?: (?:called|named) ([\p{L}0-9][\p{L}0-9 '-]{0,28}))?(?: pannu| kudu)?[.!]?$/iu.exec(text);
+  const natural = naturalSite(text);
+  if(natural)return {...natural,text,multi: !/landing page|single[ -]?page/i.test(raw)};
   const direction=editorialBrief(text);
   if(direction)return {...direction,text,multi: !/landing page|single[ -]?page/i.test(raw)};
   if (!match || !/website|landing page/i.test(text) || /\b(with|using|and|include|plus)\b/i.test(text)) return null;
@@ -74,7 +77,7 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
   if(kind!=="cup"&&kind!=="leaf"&&kind!=="cone"){
     const result=editorial(kind,brand,hasPhoto,brief.multi,contactForm(brand),formScript);
     if(brief.multi)result["enquiries.mjs"]=enquiryServer();
-    styleEdition(result,edition);
+    result["styles.css"]+=editionStyle(kind,edition);
     preview?.(inlinePreview(result));
     return result;
   }
@@ -113,7 +116,7 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
 }
 
 export function inlinePreview(files:Record<string,string>) {
-  return files["index.html"].replace(/<figure class="photo"><img[^>]*>/,'<figure>').replace(/<figure><img[^>]*src="cover.webp"[^>]*><\/figure>/,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+  return files["index.html"].replace(/<figure class="photo"><img[^>]*>/,'<figure>').replace(/<figure><img[^>]*src="cover.webp"[^>]*>(?:<figcaption>.*?<\/figcaption>)?<\/figure>/,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
     .replace(/<link[^>]+href=["'](?:\.\/)?styles\.css["'][^>]*>/i,()=>"<style>"+(files["styles.css"]||"")+"</style>");
 }
 

@@ -593,8 +593,8 @@ export async function searchImages(
     return CURATED_IMAGE_DATABASE.ecommerce.slice(0, limit);
   }
 
-  // Generic SaaS/Tech fallback
-  return CURATED_IMAGE_DATABASE.saas_tech.slice(0, limit);
+  return /\b(?:software|saas|office|workspace|computer|laptop|technology)\b/i.test(lower)
+    ? CURATED_IMAGE_DATABASE.saas_tech.slice(0, limit) : [];
 }
 
 // ---------------------------------------------------------------------------
@@ -727,10 +727,11 @@ export async function provisionVisualAssets(
   productType: string,
   taskPrompt: string
 ): Promise<ImageAssetManifest> {
+  taskPrompt = taskPrompt.split("\n\nVerification suggestion")[0];
   const isAuto = productType === "automotive" || /\b(car|automotive|automobile|supercar|sports\s*car|vehicle)\b/i.test(taskPrompt);
   const isRealEstate = productType === "real_estate" || /\b(real\s*estate|villa|mansion|property)\b/i.test(taskPrompt);
   const isRestaurant = productType === "restaurant_hospitality" || /\b(restaurant|food|dining|dish|bistro|cafe)\b/i.test(taskPrompt);
-  const isLuxury = productType === "luxury_fashion" || /\b(luxury|watch|timepiece|jewelry)\b/i.test(taskPrompt);
+  const isLuxury = /\b(watch|timepiece|jewelry|horology)\b/i.test(taskPrompt);
   const isEcommerce = productType === "ecommerce" || /\b(store|shop|ecommerce|catalog)\b/i.test(taskPrompt);
 
   const imagesDir = path.join(workspaceRoot, "images");
@@ -771,13 +772,13 @@ export async function provisionVisualAssets(
       { slot: "hero", subject: "Haute Horlogerie Swiss Timepiece", searchTerms: "luxury timepiece watch", defaultFilename: "hero-timepiece.jpg" },
       { slot: "detail", subject: "Mechanical Movement Craftsmanship", searchTerms: "luxury watch dial detail", defaultFilename: "watch-detail.jpg" },
     ];
-  } else if (isEcommerce) {
+  } else if (isEcommerce && /\b(?:electronics|gadgets|peripherals)\b/i.test(taskPrompt)) {
     requirements = [
       { slot: "product_1", subject: "Flagship Acoustic Wireless Headphones", searchTerms: "wireless headphones", defaultFilename: "headphones.jpg" },
       { slot: "product_2", subject: "Mechanical Gaming Keyboard", searchTerms: "mechanical keyboard", defaultFilename: "keyboard.jpg" },
       { slot: "product_3", subject: "Smart Connected Timepiece", searchTerms: "smartwatch modern", defaultFilename: "smartwatch.jpg" },
     ];
-  } else {
+  } else if (/\b(?:saas|office|computer|laptop|technology|workspace)\b/i.test(taskPrompt.split("\n\nVerification suggestion")[0])) {
     requirements = [
       { slot: "hero", subject: "High-Performance Modern Workspace", searchTerms: "modern tech workspace", defaultFilename: "hero-workspace.jpg" },
       { slot: "feature", subject: "Collaborative Office Setup", searchTerms: "modern office technology", defaultFilename: "feature-office.jpg" },
@@ -792,7 +793,7 @@ export async function provisionVisualAssets(
     if (!chosen && isAuto) {
       chosen = CURATED_IMAGE_DATABASE.automotive_hero[0];
     } else if (!chosen) {
-      chosen = CURATED_IMAGE_DATABASE.saas_tech[0];
+      continue;
     }
 
     const dlUrl = chosen.thumbnailUrl || chosen.url;
@@ -847,7 +848,7 @@ export async function repairBrokenImage(
   const combinedContext = `${brokenSrc} ${altText} ${context || ""}`.toLowerCase();
 
   // Search for high-quality alternative
-  let searchCategory = "saas_tech";
+  let searchCategory = "";
   if (/\b(car|automotive|automobile|bmw|porsche|sports\s*car|vehicle|diffuser|grille|cockpit|exhaust|motor)\b/i.test(combinedContext)) {
     searchCategory = "automotive";
   } else if (/\b(villa|house|room|living|kitchen|estate|mansion)\b/i.test(combinedContext)) {
