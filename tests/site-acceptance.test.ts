@@ -15,6 +15,21 @@ import {renderPanel} from "../src/tools/interface-pages.js";
 
 const plan=direction.parse({brand:"Harbor",subject:"Paddling",title:"Meet on the water",intro:"Compare two routes on the coast.",type:"sans",layout:"split",ink:"#132039",paper:"#eefffb",accent:"#e96144",motif:"horizon",collection:"Routes",action:"Explore routes",storyTitle:"On the coast",story:"Compare your preferred distance with the group.",entries:["Cove","Beach","Island"].map(name=>({name,summary:"Visit the "+name,detail:"Check the tide before departure."})),
  composition:{order:["first","story","collection","second"],width:52,art:"left",columns:2,spacing:54,drawing:["M10 20L90 20L50 70Z","M30 30L70 30L50 50Z"],components:["guide","faq"].map(kind=>({kind,title:"Route "+kind,items:[{label:"Near",body:"Paddle along the beach"},{label:"Far",body:"Visit the island"}]}))}});
+test("an explicit trade wins over brand-only classification and unrelated copy cannot pass",async()=>{
+ const {PRIMARY_MODEL}=await import("../src/router.js");
+ let attempts=0;
+ const client={chat:{completions:{create:async()=>({choices:[{message:{content:JSON.stringify({
+   ...plan,brandOnly:true,brand:"Harbor",title:++attempts===1?"Work better":"On the river",subject:"Brand introduction",
+   intro:attempts===1?"Browse desks":"Join a paddling group"
+ })}}]})}}};
+ const d=await directSite(client as never,PRIMARY_MODEL,"Build a landing page for a paddling club called Harbor with FAQ");
+ assert.equal(attempts,2);
+ assert.equal(d?.brand,"Harbor");
+ assert.equal(d?.subject,"paddling club");
+ assert.equal(d?.collection,"Routes");
+ assert.equal(d?.composition?.components[1].kind,"faq");
+});
+
 test("dynamic ordering, custom geometry and safe illustration paths",()=>{
  const files=showcase(plan,false,false);
  const home=files["index.html"];
