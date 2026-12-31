@@ -128,3 +128,21 @@ test("catalog planner designs around existing selectable entries without duplica
  assert.equal(d?.composition?.components.length,2);
  assert.equal(d?.title,"Rice and slow-cooked lamb");
 });
+
+test("missing components only use the remaining backup call and invalid optional geometry can't erase them",async()=>{
+ const requests:any[]=[];
+ const client={chat:{completions:{create:async (input:any)=>{
+  requests.push(input);
+  const data=requests.length===1?{...plan,composition:undefined}:
+   {composition:{...plan.composition,order:["invalid"],width:-1,columns:10,spacing:null}};
+  return {choices:[{message:{content:JSON.stringify(data)}}]};
+ }}}};
+ const {PRIMARY_MODEL}=await import("../src/router.js");
+ const d=await directSite(client as never,PRIMARY_MODEL,"Build a multi-page paddling website with FAQs and an interactive guide");
+ assert.equal(requests.length,2);
+ assert.match(requests[1].messages[0].content,/just the JSON object/);
+ assert.equal(d?.title,plan.title);
+ assert.deepEqual(d?.composition?.components.map(c=>c.kind),["guide","faq"]);
+ assert.equal(d?.composition?.width,48);
+ assert.equal(d?.composition?.columns,2);
+});

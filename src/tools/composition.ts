@@ -9,16 +9,25 @@ const component=z.object({
 
 // The planner can arrange, size and populate sections. It cannot write handlers or arbitrary styles.
 export const composition=z.object({
- order:z.array(z.enum(["collection","story","first","second"])).min(1).max(4),
- art:z.enum(["left","right","above","below"]),
- width:z.number().int().min(38).max(60),
- columns:z.number().int().min(1).max(3),
- spacing:z.number().int().min(32).max(96),
+ order:z.array(z.enum(["collection","story","first","second"])).min(1).max(4).catch(["collection","first","story","second"]),
+ art:z.enum(["left","right","above","below"]).catch("right"),
+ width:z.number().int().min(38).max(60).catch(48),
+ columns:z.number().int().min(1).max(3).catch(2),
+ spacing:z.number().int().min(32).max(96).catch(56),
  components:z.array(component).max(2),
  // A custom subject illustration on a 100×100 grid. Absolute paths only, no markup.
  drawing:z.array(z.string().min(6).max(220).regex(/^M[MLCQZ0-9 ,.]+$/)).max(5).optional().catch(undefined)
 });
 export type Composition=z.infer<typeof composition>;
+// A malformed optional geometry field must not discard valid, requested components.
+export function requestedComponents(brief:string){
+ const result=new Set<string>();
+ for(const [matched] of brief.toLowerCase().matchAll(/\b(?:faqs?|steps|spotlight|compare|comparison|interactive guide)\b/g)){
+   result.add(matched.startsWith("faq")?"faq":matched==="comparison"?"compare":matched==="interactive guide"?"guide":matched);
+ }
+ return [...result];
+}
+
 export const plannerInstruction=[
  "Add composition to the JSON. Decide each layout from visitor goals. Choose section order including collection, story and first or second where useful.",
  'Shape: {"order":["first","collection","story","second"],"art":"left|right|above|below","width":48,"columns":2,"spacing":56,"components":[{"kind":"steps|faq|compare|guide|spotlight","title":"specific short heading","items":[{"label":"short caption","body":"actionable sentence"}]}],"drawing":["M10 60L50 10L90 60Z"]}.',
