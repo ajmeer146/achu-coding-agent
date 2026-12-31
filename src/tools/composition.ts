@@ -4,7 +4,11 @@ const copy=(max:number)=>z.string().trim().min(2).max(max).regex(/^[^<>{}\x00-\x
 const component=z.object({
  kind:z.enum(["steps","faq","compare","guide","spotlight"]),
  title:copy(56),
- items:z.array(z.object({label:copy(40),body:copy(144)})).min(2).max(4)
+ items:z.array(z.preprocess(item=>{
+  if(!item||typeof item!=="object")return item;
+  const row=item as Record<string,unknown>;
+  return {label:row.label??row.question??row.title,body:row.body??row.answer??row.description};
+ },z.object({label:copy(84),body:copy(240)}))).min(2).max(4)
 }).refine(b=>new Set(b.items.map(i=>i.label.toLowerCase())).size===b.items.length);
 
 // The planner can arrange, size and populate sections. It cannot write handlers or arbitrary styles.
@@ -26,6 +30,29 @@ export function requestedComponents(brief:string){
    result.add(matched.startsWith("faq")?"faq":matched==="comparison"?"compare":matched==="interactive guide"?"guide":matched);
  }
  return [...result];
+}
+
+// Derive requested sections from validated descriptions when both planner calls are exhausted.
+// Never invent answers, dates, fees or availability to complete a partial brief.
+export function recoverSections(plan:{
+ brand:string;collection:string;subject:string;entries:{name:string;detail:string}[];composition?:Composition
+},required:string[]){
+ if(!required.length || required.length>2 || plan.entries.length<2)return;
+ const current=plan.composition?.components??[];
+ const components=required.map(kind=>{
+  const supplied=current.find(item=>item.kind===kind);
+  if(supplied)return supplied;
+  if(kind==="faq")return {kind,title:"Frequently asked questions",items:plan.entries.slice(0,3).map(entry=>({
+   label:"What should I know about "+entry.name+"?",body:entry.detail
+  }))};
+  if(kind==="steps")return {kind,title:"How to get started",items:[
+   {label:"Explore "+plan.collection,body:"Start with "+plan.entries[0].name+" or "+plan.entries[1].name+". Open each option to read the details."},
+   {label:"Choose a starting point",body:"Compare the options and decide what you want to ask about "+plan.subject+"."},
+   {label:"Prepare your enquiry",body:"Use the enquiry link under your choice to prepare a note for "+plan.brand+"."}
+  ]};
+ });
+ const parsed=composition.safeParse({...plan.composition,components});
+ if(parsed.success)return parsed.data;
 }
 
 export const plannerInstruction=[

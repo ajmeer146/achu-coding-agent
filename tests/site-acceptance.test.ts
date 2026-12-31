@@ -146,3 +146,18 @@ test("missing components only use the remaining backup call and invalid optional
  assert.equal(d?.composition?.width,48);
  assert.equal(d?.composition?.columns,2);
 });
+
+test("a partial multi-page brief can use its validated entries for FAQs after backup exhaustion",async()=>{
+ const {PRIMARY_MODEL}=await import("../src/router.js");
+ const client={chat:{completions:{create:async()=>({choices:[{message:{content:JSON.stringify({
+   ...plan,composition:undefined,collection:{title:"Routes"}
+ })}}]})}}};
+ const d=await directSite(client as never,PRIMARY_MODEL,"Create a multi-page paddling site with FAQ and steps");
+ assert.equal(d?.collection,"Routes");
+ assert.deepEqual(d?.composition?.components.map(c=>c.kind),["faq","steps"]);
+ const html=showcase(d!,true,false)["index.html"];
+ assert.match(html,/What should I know about Cove/);
+ assert.match(html,/Check the tide before departure/);
+ assert.match(html,/Start with Cove or Beach/);
+ assert.equal(await directSite(client as never,PRIMARY_MODEL,"Create a site with manufacturing process steps"),undefined);
+});

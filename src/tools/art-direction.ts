@@ -1,4 +1,4 @@
-import {composition,plannerInstruction,requestedComponents} from "./composition.js";
+import {composition,plannerInstruction,recoverSections,requestedComponents} from "./composition.js";
 import type OpenAI from "openai";
 import {randomInt} from "node:crypto";
 import {z} from "zod";
@@ -86,6 +86,11 @@ export async function directSite(client:OpenAI,model:string,task:string,hasLocal
      storyTitle:"A note for "+brand.slice(0,48),story:"Choose a topic above or write freely below. Download your note to review and share directly with "+brand+". Nothing is sent automatically."
     });
    }
+   if(!catalog && json && typeof json==="object" && typeof json.collection!=="string"){
+    const collection=json.collection;
+    json.collection=collection?.title??collection?.label??
+      (typeof json.action==="string"?json.action.match(/^(?:explore|view|browse|see|compare|discover) (?:the |our )?(.{2,38})$/i)?.[1]:undefined);
+   }
    // A title such as “Grid North 2025” must not invent an event year.
    const result=direction.safeParse(catalog ? {...json,...catalog} : json && named && !/\b(with|and|in|using|for|include)\b/i.test(named)
      ? {...json,brand:named} : json);
@@ -115,6 +120,14 @@ export async function directSite(client:OpenAI,model:string,task:string,hasLocal
    if(e.message==="Provider declined this request." || e.status===400 || e.name==="CancelledError" || e.name==="AbortError" || e.name==="APIUserAbortError")throw e;
    console.info("[Design] Plan unavailable",e.status||e.name);
    if([401,403,429].includes(e.status))break;
+  }
+ }
+ if(incomplete && !catalog && !/\b(?:manufactur\w*|production|installation|recipe|process|tutorial|instructions)\b/i.test(task)){
+  const sections=recoverSections(incomplete,required);
+  const recovered=sections&&direction.safeParse({...incomplete,composition:sections});
+  if(recovered?.success){
+   console.info("[Design] Recovered sections from validated site copy");
+   return alignDirection(task,recovered.data);
   }
  }
  if(reserve)console.info("[Design] Using local club direction");
