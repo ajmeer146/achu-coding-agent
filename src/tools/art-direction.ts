@@ -160,7 +160,7 @@ export function ungroundedClaim(plan:Direction,brief:string){
 export function redactUnsupportedDetails(plan:Direction,brief:string){
  const source=brief.toLowerCase();
  const clean=(value:string)=>value.split(/(?<=[.!?])\s+/).filter(sentence=>{
-   const claims=sentence.match(/\b(?:\d+\s*(?:minutes?|hours?|days?|weeks?|months?)|(?:north|south|east|west|central|downtown)\s+district|(?:free|complimentary)\s+(?:delivery|shipping|parking)|changing (?:rooms?|areas?)|(?:we|our studio) (?:provides?|supplies?)\b[^.!?]+)\b/gi);
+   const claims=sentence.match(/\b(?:\d+\s*(?:minutes?|hours?|days?|weeks?|months?)|(?:(?:north|south|east|west)(?:ern)?|central|downtown)[ -]+(?:district|side|end|neighbou?rhood|quarter)|(?:free|complimentary)\s+(?:delivery|shipping|parking)|changing (?:rooms?|areas?)|(?:we|our studio) (?:provides?|supplies?)\b[^.!?]+)\b/gi);
    return !claims || claims.every(claim=>source.includes(claim.toLowerCase()));
  }).join(" ");
  const context="Ask "+plan.brand+" for details before making plans.";

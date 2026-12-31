@@ -47,7 +47,8 @@ export function restyle(reason:Defect){
 body{overflow-wrap:anywhere}
 header,nav,footer{flex-wrap:wrap}
 main>*,section>*{min-width:0}
-body main h1{font-size:clamp(2.15rem,5.4vw,5.9rem);line-height:1.04;letter-spacing:-.045em;text-wrap:balance}
+body main h1,body#top main .hero h1{font-size:clamp(1.85rem,4.4vw,4.8rem);line-height:1.04;letter-spacing:-.045em;text-wrap:balance}
+body main h2,body section h2{font-size:clamp(1.55rem,3.2vw,3.3rem);line-height:1.1}
 main p{max-width:56ch;font-size:clamp(1rem,1.3vw,1.3rem);line-height:1.55}
 body main :is(.action,.cta){display:inline-flex;align-items:center;min-height:48px;padding:12px 22px;border-radius:8px}
 ${contrast?"body main :is(h1,h2,p){background:#faf9f4;color:#181a21;padding:.2em}body main :is(.cta,.action){background:#181a21;color:white}":""}

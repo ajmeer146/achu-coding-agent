@@ -55,6 +55,18 @@ test("generated sites run real actions and a rejected render must be captured ag
    },repair:async reason=>{files["styles.css"]+=restyle(reason)}
   }));
   assert.equal(calls,2);
+  const cleanCSS=files["styles.css"];
+  files["styles.css"]+="\n@media(min-width:1000px){body#top main .hero h1{font-size:144px;line-height:.52}}";
+  let corrections=0,judgments=0;
+  assert.ok(await acceptRenderedSite(page,home,{kind:"showcase",brief:"Paddling",multi:true,progress:()=>{},
+   judge:async()=>{judgments++;return {issue:"pass",score:5,visible:"Harbor"}},
+   repair:async reason=>{
+    assert.equal(reason,"layout");corrections++;
+    files["styles.css"]=cleanCSS+restyle(reason);
+   }
+  }));
+  assert.equal(corrections,1);
+  assert.equal(judgments,2);
   for(const kind of ["login","logs"] as const){
    files=renderPanel(kind,false);await exerciseSite(page,home,"panel",false);
   }
@@ -71,9 +83,22 @@ test("generated sites run real actions and a rejected render must be captured ag
 
 test("unprovided claims are stripped from section text while supplied timings survive",()=>{
  const d=structuredClone(plan);
- d.intro="In the north district. Pick a route.";
+ d.intro="In the north district. Meet at our north side studio. Pick a route.";
  d.composition!.components[0].items[0].body="Arrive in 20 minutes. We provide gear.";
  redactUnsupportedDetails(d,"Allow 20 minutes.");
  assert.equal(d.intro,"Pick a route.");
  assert.equal(d.composition!.components[0].items[0].body,"Arrive in 20 minutes.");
+});
+
+test("food builds emit a complete illustrated draft inside the cloud metadata budget",async()=>{
+ const brief=shopBrief("build landing page for rafa mandhi")!;
+ for(const edition of [0,1,2]){
+   let draft="";
+   await composeShop({} as never,"offline",brief,html=>{draft=html},false,edition);
+   assert.match(draft,/<style>[\s\S]+<\/style>/);
+   assert.match(draft,/<svg[\s\S]+<\/svg>/);
+   assert.match(draft,/<\/html>/);
+   assert.doesNotMatch(draft,/<script/i);
+   assert.ok(Buffer.byteLength(draft)<=18000);
+ }
 });

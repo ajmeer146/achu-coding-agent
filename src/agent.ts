@@ -4879,7 +4879,7 @@ export async function runAgent(
               await workspace.write(file,revised[file]);
               shopFiles[file]=revised[file];
             }
-            next=revised["styles.css"]+(issue==="contrast"?restyle(issue):"\n/* Render review: "+issue+" */");
+            next=revised["styles.css"]+(issue==="contrast" || issue==="layout"?restyle(issue):"\n/* Render review: "+issue+" */");
           }
           if(await workspace.read("styles.css")!==css)throw Error("Styles changed during review");
           await workspace.write("styles.css",next);

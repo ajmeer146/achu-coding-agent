@@ -34,6 +34,21 @@ export function relevantDirection(kind:Kind,plan:Direction){
  return subjectTerms[kind].test(hero)&&!/(?:\b([a-z]{4,})\s+(?:in|of|for|with)\s+\1\b|unlock your potential|elevate your experience)/i.test(hero);
 }
 
+// Group the grains by colour so the hero also fits the cloud draft's 18 KB limit.
+function riceGrains(){
+ const paths=["","",""];
+ for(let i=0;i<160;i++){
+   const angle=i*2.4, radius=Math.sqrt(i)*6.6;
+   const x=Math.round(120+Math.cos(angle)*radius);
+   const y=Math.round(120+Math.sin(angle)*radius);
+   const dx=Math.round(Math.cos(i*1.17)*6), dy=Math.round(Math.sin(i*1.17)*6);
+   paths[i%3]+="M"+x+" "+y+"l"+dx+" "+dy;
+ }
+ return ["#d98c17","#f1ba47","#e59824"].map((colour,i)=>
+   '<path d="'+paths[i]+'" stroke="'+colour+'" stroke-width="4" stroke-linecap="round" fill="none"/>'
+ ).join("");
+}
+
 export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,form:string,formScript:string,direction?:Direction){
  const [,label,defaultHeadline,defaultSummary,section,a,b,c,paper,ink,accent,path]=concepts[kind];
  if(direction&&!relevantDirection(kind,direction))direction=undefined;
@@ -50,7 +65,7 @@ export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,for
     '<path d="M0 135Q35 70 110 128T240 100V240H0" fill="#96d5eb"/><path d="M0 166Q40 92 115 165T240 132V240H0" fill="#304fc5"/><circle cx="173" cy="66" r="26" fill="#ff6937"/>',
     '<path d="M35 185L76 29L117 185L158 29L199 185Z" fill="#ffdeaf"/><path d="M35 185L76 29V185M117 185L158 29V185" fill="#272044"/>'
    ][i] : food ? `<circle cx="120" cy="120" r="105" fill="#f5d49b"/><circle cx="120" cy="120" r="96" stroke="#6e3820" stroke-width="2" fill="#fff4cf"/>
-   ${Array.from({length:160},(_,j)=>`<ellipse cx="${120+Math.cos(j*2.4)*Math.sqrt(j)*6.6}" cy="${120+Math.sin(j*2.4)*Math.sqrt(j)*6.6}" rx="5" ry="2" fill="${["#d98c17","#f1ba47","#e59824"][j%3]}" transform="rotate(${j*37} 120 120)"/>`).join("")}
+   ${riceGrains()}
    <g transform="rotate(${i*70-30} 120 120)"><path d="M123 92Q159 72 179 94T158 144L114 134Q87 167 66 137T84 85Z" fill="#a34113"/><path d="M81 115Q92 72 123 114T173 105" stroke="#ef8c34" stroke-width="9" fill="none"/><path d="M69 160Q108 170 111 148Q83 129 69 160M161 67Q134 55 116 70Q139 88 161 67" fill="#416132"/></g>` : `<path fill="${color}" d="${path}" transform="translate(120 120) rotate(${i*5-5}) scale(.78) translate(-120 -120)"/>`;
    return `<svg role="img" aria-label="${entries[i][0]} illustration" viewBox="0 0 240 240"><rect width="240" height="240" fill="${personal||food?color:["#ece5d9","#e3e7db","#eee1df"][i]}"/>${design}</svg>`;
  };
