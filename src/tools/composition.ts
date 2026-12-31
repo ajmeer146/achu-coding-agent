@@ -86,6 +86,7 @@ export function compositionCSS(plan:Composition,accent:string,foreground:string,
 .module.compare>div{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
 .module.spotlight>div>:first-child{grid-column:1/-1}
 ${hero}{display:grid;grid-template-columns:${grid};gap:clamp(16px,3vw,52px);align-items:center}
+${showcase?"":hero+">:is(div,section,figure){min-width:0;width:100%;max-width:100%;margin-inline:0}"}
 ${hero}>figure{order:${left||art==="above"?-1:1};min-width:0;${stacked?"width:min(100%,600px);margin:auto;":""}}
 ${stacked?hero+">div:first-child{max-width:880px;text-align:center;margin:auto}":""}
 }

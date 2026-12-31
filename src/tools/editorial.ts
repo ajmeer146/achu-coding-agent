@@ -11,6 +11,17 @@ const concepts = {
  store:["Object","Everyday objects","A considered shelf.","Explore useful pieces for the desk, the kitchen and the quiet corners in between.","Shop","Arc lamp|A bent metal shade for focused reading light","Stoneware cup|Wheel-thrown clay with a satin glaze","Oak tray|Solid wood with a shallow carved rim","#faf6ec","#222718","#42592a","M20 70L120 21L220 70L120 115ZM20 86L111 129V225L20 177ZM129 129L220 86V177L129 225Z"]
 } as const;
 type Kind=keyof typeof concepts;
+// Keep the planner grounded in the entries the visitor can actually select.
+export function catalogContext(brief:{kind:string;brand:string}){
+ if(!Object.hasOwn(concepts,brief.kind))return;
+ const [,subject,,,collection,a,b,c]=concepts[brief.kind as Kind];
+ const entries=[a,b,c].map(item=>{
+  const [name,summary]=item.split("|");
+  return {name,summary,detail:summary};
+ });
+ return {brand:brief.brand,subject,collection,entries,action:"Explore "+collection};
+}
+
 export function editorialBrief(text:string){
  const m=/^(?:(?:create|build|design|make|generate) )?(?:me )?(?:an? )?(?:(?:website|site) for (?:an? )?)?(?:(?:premium|simple|modern|beautiful|luxury|elegant|colorful|colourful|clean|personal|small|online) )*(restaurant|fashion|clothing|designer portfolio|portfolio|real estate|business|consulting|e[ -]?commerce|online store)(?: store| boutique| shop| agency| brand)?(?: website| site| landing page)?(?: (?:named|called) ([\p{L}0-9][\p{L}0-9 '-]{0,28}))?(?: pannu| kudu)?[.!]?$/iu.exec(text);
  if(!m||!/(website|\bsite\b|portfolio|landing page|online store)/i.test(text)||/\b(with|and|using|include)\b/i.test(text))return null;

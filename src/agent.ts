@@ -24,6 +24,7 @@ import { listDirectory } from "./tools/list-directory.js";
 import { createFile } from "./tools/create-file.js";
 import { runCommand } from "./tools/terminal.js";
 import { isUITask, shortSiteBrief, visualConcept, generateDesignSpec, formatDesignSpecForPrompt, type DesignSpec } from "./tools/design-planner.js";
+import {catalogContext} from "./tools/editorial.js";
 import { shopBrief, composeShop, inlinePreview } from "./tools/shop.js";
 import { getDesignReferenceForDirection, formatDesignReference } from "./quality/design-references.js";
 import { searchImages, downloadAndValidateImage, provisionVisualAssets, repairBrokenImage, type ImageAssetManifest } from "./tools/image-intelligence.js";
@@ -4799,7 +4800,7 @@ export async function runAgent(
   if(designable)options?.onProgress?.(2,"Designing pages and artwork","Choosing typography, content and composition");
   // The cloud coding model may be optimized for tool calls rather than structured creative briefs.
   const designModel=config.baseURL==="https://integrate.api.nvidia.com/v1" ? FALLBACK_MODEL : config.name;
-  const direction=designable ? await directSite(client,designModel,preset ? rawBrief+"\nBusiness category: "+preset.kind+". Make the headline and description about this subject." : rawBrief,!!preset) : undefined;
+  const direction=designable ? await directSite(client,designModel,preset ? rawBrief+"\nBusiness category: "+preset.kind+". Make the headline and description about this subject." : rawBrief,!!preset,preset?catalogContext(preset):undefined) : undefined;
   if(preset && designable && !direction)options?.onProgress?.(3,"Building from the local design library","Custom design unavailable. Building with editable sample content.");
   const design=preset?undefined:direction;
   const brief=panel ? {brand:panel==="login"?"Orbit":"Trace",multi:false} : design ? {brand:design.brand,multi:!/(landing page|single[ -]?page|one[ -]?page)/i.test(rawBrief)} : preset;

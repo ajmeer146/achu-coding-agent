@@ -2,9 +2,10 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {chromium} from "playwright";
-import {direction,redactUnsupportedDetails} from "../src/tools/art-direction.js";
+import {catalogContext} from "../src/tools/editorial.js";
+import {directSite,direction,redactUnsupportedDetails} from "../src/tools/art-direction.js";
 import {showcase} from "../src/tools/showcase.js";
-import {emblem} from "../src/tools/composition.js";
+import {compositionCSS,emblem} from "../src/tools/composition.js";
 import {critique,evaluateVerdict} from "../src/tools/render-critic.js";
 import {acceptRenderedSite,restyle} from "../src/tools/site-acceptance.js";
 import {exerciseSite} from "../src/tools/site-flow.js";
@@ -75,6 +76,14 @@ test("generated sites run real actions and a rejected render must be captured ag
    files=await composeShop({chat:{completions:{create:async()=>{throw Error("offline")}}}} as never,"offline",shop);
    await exerciseSite(page,home,"catalog",shop.multi);
   }
+  const restaurant=shopBrief("build landing page for rafa mandhi")!;
+  files=await composeShop({} as never,"fixture",restaurant,undefined,false,0);
+  files["styles.css"]+=compositionCSS(plan.composition!,plan.accent,plan.ink,false);
+  await page.setViewportSize({width:1280,height:800});
+  await page.goto(home);
+  const widths=await page.locator("main>div,main>figure").evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().width));
+  assert.equal(widths.length,2);
+  assert.ok(widths.every(w=>w>450));
   files=showcase(plan,false,false);
   files["index.html"]=files["index.html"].replace('href="#list"','href="#gone"');
   await assert.rejects(()=>exerciseSite(page,home,"showcase",false));
@@ -101,4 +110,21 @@ test("food builds emit a complete illustrated draft inside the cloud metadata bu
    assert.doesNotMatch(draft,/<script/i);
    assert.ok(Buffer.byteLength(draft)<=18000);
  }
+});
+
+test("catalog planner designs around existing selectable entries without duplicating them",async()=>{
+ const brief=shopBrief("build landing page for rafa mandhi")!;
+ const context=catalogContext(brief)!;
+ let request="";
+ const client={chat:{completions:{create:async (input:any)=>{
+  request=input.messages[1].content;
+  const data={...plan,brand:"other",title:"Rice and slow-cooked lamb",entries:undefined};
+  return {choices:[{message:{content:JSON.stringify(data)}}]};
+ }}}};
+ const d=await directSite(client as never,"fixture",brief.text,true,context);
+ assert.match(request,/Chicken mandi/);
+ assert.equal(d?.brand,brief.brand);
+ assert.equal(d?.entries.length,3);
+ assert.equal(d?.composition?.components.length,2);
+ assert.equal(d?.title,"Rice and slow-cooked lamb");
 });
