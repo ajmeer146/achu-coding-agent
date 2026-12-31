@@ -115,6 +115,11 @@ export function compositionCSS(plan:Composition,accent:string,foreground:string,
 .module.steps small{display:inline-block;background:var(--stamp);color:${foreground};border-radius:50%;padding:12px;margin-bottom:16px}
 .module.guide input{width:18px;height:18px;display:inline-block;accent-color:var(--stamp);vertical-align:middle;margin:0 10px 0 0}
 .module.guide label,.module.faq summary{font-size:1.14rem;font-weight:bold;cursor:pointer;display:inline-block;min-height:44px;line-height:1.5}
+.module.faq>div{gap:0}
+.module.faq summary{display:flex;align-items:center;justify-content:space-between;gap:20px;list-style:none}
+.module.faq summary::-webkit-details-marker{display:none}
+.module.faq summary:after{content:'+';font:400 1.55rem/1 sans-serif}
+.module.faq details[open] summary:after{content:'−'}
 .module.guide input:not(:checked)~p{display:none}
 .module.spotlight>div>*{background:color-mix(in srgb,var(--stamp) 12%,transparent);padding:clamp(18px,3vw,46px)}
 @media(min-width:800px){

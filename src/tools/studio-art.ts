@@ -19,6 +19,24 @@ export function studioArt(subject:string,ink:string,paper:string,accent:string,s
   <path d="M38 54H130L123 147H45Z" fill="${accent}"/><ellipse cx="84" cy="54" rx="46" ry="8" stroke="${paper}" stroke-width="4" fill="${ink}"/>
   <path d="M49 92q12-18 24 0t24 0t24 0" fill="none" stroke="${paper}" stroke-width="5"/>`;
  }
+ if(/\b(hiking|hikes?|trekking|mountaineering|alpine|trail running|backpacking)\b/i.test(subject)){
+  const summit=seed%72-45;
+  const trees=Array.from({length:17},(_,i)=>{
+   const x=i*27-216,y=128+Math.floor(26*Math.sin(i*.46)),h=24+((seed+i*29)%61);
+   return '<path transform="translate('+x+' '+y+') scale('+(h/100).toFixed(2)+')" d="M0-100L-17-59H-10L-24-24H-16L-31 4H31L16-24H24L10-59H17Z"/>';
+  }).join("");
+  return `<rect x="-210" y="-210" width="420" height="420" fill="${accent}"/>
+   <circle cx="83" cy="-78" r="68" fill="${paper}"/>
+   <path d="M-210 41L-126-45L-84-19L26-90L90-22L182-68L210-23V210H-210Z" fill="${paper}" opacity=".5"/>
+   <g transform="translate(${summit} 0)">
+    <path d="M-280 104L-97-29L-69-28L0-126L46-59L70-53L260 115V211H-280Z" fill="${ink}"/>
+    <path d="M-69-28L0-126L46-59L70-53L132 4L63-29L31-19L12-61L-11-48L-9-83L-41-36Z" fill="${paper}"/>
+    <path d="M-213 71L-97-29L-115 4L-64-13L-152 65ZM-42 24L-12-18L-21 19L-7 10L-27 49Z" fill="${accent}"/>
+   </g>
+   <path d="M-210 32Q-85 86 52 47T210 39V210H-210Z" fill="${accent}"/>
+   <g fill="${ink}">${trees}<path d="M-210 95Q-37 164 210 91V211H-210Z"/></g>
+   <path d="M38 66C-99 100 98 100 6 133S-80 162-35 210H48C-72 147 108 147 49 107S-27 89 38 66" fill="${paper}"/>`;
+ }
  if(/\b(jazz|vinyl|record label|music festival|records)\b/i.test(subject)){
   const rings=Array.from({length:18},(_,i)=>'<circle r="'+(70+i*5)+'"/>').join("");
   return `<rect x="-210" y="-210" width="420" height="420" fill="${accent}"/>

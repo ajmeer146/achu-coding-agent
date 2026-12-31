@@ -10,6 +10,7 @@ import {critique,evaluateVerdict} from "../src/tools/render-critic.js";
 import {acceptRenderedSite,restyle} from "../src/tools/site-acceptance.js";
 import {exerciseSite} from "../src/tools/site-flow.js";
 import {composeShop,shopBrief} from "../src/tools/shop.js";
+import {studioArt} from "../src/tools/studio-art.js";
 import {renderPanel} from "../src/tools/interface-pages.js";
 
 const plan=direction.parse({brand:"Harbor",subject:"Paddling",title:"Meet on the water",intro:"Compare two routes on the coast.",type:"sans",layout:"split",ink:"#132039",paper:"#eefffb",accent:"#e96144",motif:"horizon",collection:"Routes",action:"Explore routes",storyTitle:"On the coast",story:"Compare your preferred distance with the group.",entries:["Cove","Beach","Island"].map(name=>({name,summary:"Visit the "+name,detail:"Check the tide before departure."})),
@@ -96,6 +97,12 @@ test("unprovided claims are stripped from section text while supplied timings su
  d.composition!.components[0].items[0].body="Arrive in 20 minutes. We provide gear.";
  redactUnsupportedDetails(d,"Allow 20 minutes.");
  assert.equal(d.intro,"Pick a route.");
+ d.intro="A paddling club in the north offering group trips.";
+ d.story="We notify you of changes. Explore our routes.";
+ redactUnsupportedDetails(d,"A club called Harbor North. Allow 20 minutes.");
+ assert.equal(d.intro,"A paddling club offering group trips.");
+ assert.equal(d.story,"Explore our routes.");
+ assert.ok(studioArt("mountain hiking club","#123","#fff","#abc",4)?.includes("<circle"));
  assert.equal(d.composition!.components[0].items[0].body,"Arrive in 20 minutes.");
 });
 

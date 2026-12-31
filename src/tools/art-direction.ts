@@ -196,8 +196,10 @@ export function ungroundedClaim(plan:Direction,brief:string){
 // Reject unsupported logistics at sentence boundaries, including nested component copy.
 export function redactUnsupportedDetails(plan:Direction,brief:string){
  const source=brief.toLowerCase();
- const clean=(value:string)=>value.split(/(?<=[.!?])\s+/).filter(sentence=>{
-   const claims=sentence.match(/\b(?:\d+\s*(?:minutes?|hours?|days?|weeks?|months?)|(?:(?:north|south|east|west)(?:ern)?|central|downtown)[ -]+(?:district|side|end|neighbou?rhood|quarter)|(?:free|complimentary)\s+(?:delivery|shipping|parking)|changing (?:rooms?|areas?)|(?:we|our studio) (?:provides?|supplies?)\b[^.!?]+)\b/gi);
+ // Directional words in a brand are not evidence that a business is located there.
+ const clean=(value:string)=>value.replace(/ (?:in|from|across|of) the (?:north|south|east|west)\b(?![ -]+(?:side|district|end|quarter|neighbou?rhood|coast|of)\b)/gi,
+   phrase=>source.includes(phrase.trim().toLowerCase())?phrase:"").split(/(?<=[.!?])\s+/).filter(sentence=>{
+   const claims=sentence.match(/\b(?:\d+\s*(?:minutes?|hours?|days?|weeks?|months?)|(?:(?:north|south|east|west)(?:ern)?|central|downtown)[ -]+(?:district|side|end|neighbou?rhood|quarter)|(?:free|complimentary)\s+(?:delivery|shipping|parking)|changing (?:rooms?|areas?)|(?:we|our studio) (?:provides?|supplies?|notify|deliver|ship|guarantee|will notify)\b[^.!?]+|(?:select|choose|pick|book) (?:your|an?|the) (?:date|slot|time slot)|(?:with )?[a-z]+ (?:firing|rental|delivery) included)\b/gi);
    return !claims || claims.every(claim=>source.includes(claim.toLowerCase()));
  }).join(" ");
  const context="Ask "+plan.brand+" for details before making plans.";
@@ -209,6 +211,9 @@ export function redactUnsupportedDetails(plan:Direction,brief:string){
    entry.detail=clean(entry.detail)||context;
  }
  for(const block of plan.composition?.components??[]){
-   for(const item of block.items)item.body=clean(item.body)||context;
+   for(const item of block.items){
+     const question="Ask "+plan.brand+" about "+item.label.toLowerCase().replace(/[.?!]+$/,"")+".";
+     item.body=clean(item.body)||(block.kind==="steps"?question:context);
+   }
  }
 }
