@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import {acceptRenderedSite,restyle} from "./tools/site-acceptance.js";
+import {composeSections,compositionCSS} from "./tools/composition.js";
 import {recoverSiteFile} from "./tools/recover-site-file.js";
 import {requestedScope,siteBriefText} from "./tools/site-intent.js";
 import {panelIntent,renderPanel,draftReady} from "./tools/interface-pages.js";
@@ -184,6 +186,8 @@ export type AgentState = {
     rollbackRequested?: boolean;
     taskPrompt?: string;
     generatedSite?: boolean;
+    reviewSite?: (page:import("playwright").Page,base:string)=>Promise<boolean>;
+    renderApproved?:boolean;
     taskScope?: TaskScope;
     designSpec?: DesignSpec | null;
     imageManifest?: ImageAssetManifest | null;
@@ -4040,7 +4044,7 @@ async function executeToolCore(workspace: Workspace, toolCall: ToolCall, state: 
           return `Navigation to ${baseUrl} failed${statusText}: ${navResult.error}`;
         }
         console.log(chalk.gray(`Page loaded: ${navResult.title}`));
-        const summary = await runVerificationSuite(state.browserSession, baseUrl, targets);
+        let summary = await runVerificationSuite(state.browserSession, baseUrl, targets);
         state.browserVerificationAttempts++;
 
         const failedTargets = (state.browserVerificationFailedTargets ??= new Map<string, string>());
@@ -4211,6 +4215,21 @@ async function executeToolCore(workspace: Workspace, toolCall: ToolCall, state: 
               return "Browser verification failed: "+detail+". Fix the affected layout and verify again.";
             }
           }
+          if(state.reviewSite){
+            try{
+              if(await state.reviewSite(state.browserSession.getPage()!,baseUrl)){
+                summary=await runVerificationSuite(state.browserSession,baseUrl,targets);
+                if(!summary.overallPassed)throw Error("Redesign verification failed");
+              }
+            }catch(e){
+              state.browserVerificationPassed=false;
+              state.verificationPassed=false;
+              const failed=e instanceof Error && e.message==="Design did not pass review";
+              state.stopReason=failed?"Design review still found defects after redesign. Draft preserved.":"Visual or interaction verification incomplete. Draft preserved.";
+              console.warn("[Design] Gate stopped",e instanceof Error?e.name:"unknown",failed?"redesign":"verification");
+              return "Browser verification failed: "+state.stopReason;
+            }
+          }
           const visualReport = await runVisualQualityChecks(state.browserSession, baseUrl);
           if (!visualReport) {
             state.browserVerificationPassed = false;
@@ -4258,6 +4277,7 @@ async function executeToolCore(workspace: Workspace, toolCall: ToolCall, state: 
 
           state.browserVerificationAttempts = 0;
           state.browserVerificationPassed = true;
+          if(state.reviewSite)state.renderApproved=true;
           if (state.browserVerificationRequested) state.verificationPassed = true;
           let visualText: string;
           if (visualReport) {
@@ -4506,6 +4526,7 @@ export async function runAgent(
     maxSteps?: number;
     maxRecoveryAttempts?: number;
     onProgress?: (step: number, stepName: string, log?: string) => void;
+    cloudReview?:boolean;
     onPreview?: (html: string) => void;
     siteImage?: string;
     attachments?: AgentAttachment[];
@@ -4767,13 +4788,14 @@ export async function runAgent(
     console.log(chalk.magenta(`[Phase 13] Design Intelligence: ${p13DesignSpec.direction} / ${p13DesignSpec.productType}`));
   }
 
-  const freshSite = website && !sessionState && !existingProjectInfo.hasProject && !options?.approvedPlan && !requestedVerification &&
+  const emptyWebsite = website && !sessionState && !existingProjectInfo.hasProject &&
     fs.readdirSync(workspace.root).every(name => /^(readme\.md|\.achu|\.git)$/i.test(name));
+  const freshSite=emptyWebsite && !options?.approvedPlan && !requestedVerification;
   const panel=freshSite ? panelIntent(siteBriefText(task)) : undefined;
   const preset = freshSite ? shopBrief(task) : null;
   const rawBrief=siteBriefText(task);
   // Explicit product workflows keep their specialized controls or full tool plan.
-  const designable = freshSite && (!preset || !["cup","leaf","cone","mandhi","biryani","restaurant"].includes(preset.kind)) && newShowcase(rawBrief);
+  const designable = freshSite && !panel && newShowcase(rawBrief);
   if(designable)options?.onProgress?.(2,"Designing pages and artwork","Choosing typography, content and composition");
   // The cloud coding model may be optimized for tool calls rather than structured creative briefs.
   const designModel=config.baseURL==="https://integrate.api.nvidia.com/v1" ? FALLBACK_MODEL : config.name;
@@ -4818,7 +4840,7 @@ export async function runAgent(
 
   const MAX_MESSAGE_HISTORY = 60;
 
-  state.generatedSite=!!freshSite;
+  state.generatedSite=!!emptyWebsite;
   const pages = ["index.html","styles.css","script.js"];
   if (brief?.multi) pages.push("menu.html","about.html",...(design?[]:["gallery.html"]),"contact.html","enquiries.mjs");
   if (brief) {
@@ -4830,6 +4852,45 @@ export async function runAgent(
     }));
   }
   let shopFiles: Record<string,string> | undefined;
+  if(options?.cloudReview && state.generatedSite) {
+    state.reviewSite=async (page,base)=>{
+      if(!state.appUrl || new URL(base).origin!==new URL(state.appUrl).origin)throw Error("Unexpected verification origin");
+      const progress=(label:string)=>options.onProgress?.(5,label,label);
+      return acceptRenderedSite(page,base,{
+        brief:rawBrief,kind:panel?"panel":design?"showcase":preset?"catalog":"custom",
+        multi:!!brief?.multi,progress,
+        repair:async issue=>{
+          if(!state.executionLedger?.filesModified.has("styles.css"))throw Error("No editable site stylesheet");
+          const css=await workspace.read("styles.css");
+          if(css.includes("/* Render review:"))throw Error("Review limit reached");
+          const html=await workspace.read("index.html");
+          let next=css+restyle(issue);
+          if(design && brief && shopFiles && html===shopFiles["index.html"]){
+            // Use a different composition without altering verified copy or behaviour.
+            const layout=design.layout==="poster"?"arch":"poster";
+            const composition=design.composition?{...design.composition,
+              art:design.composition.art==="left"?"right" as const:"left" as const,
+              width:46,spacing:64,columns:2}:undefined;
+            const revised=showcase({...design,layout,composition},brief.multi,!!hasPhoto,rawBrief);
+            for(const file of pages.filter(name=>name.endsWith(".html"))){
+              if(await workspace.read(file)!==shopFiles[file])throw Error("Page changed during review");
+            }
+            for(const file of pages.filter(name=>name.endsWith(".html"))){
+              await workspace.write(file,revised[file]);
+              shopFiles[file]=revised[file];
+            }
+            next=revised["styles.css"]+(issue==="contrast"?restyle(issue):"\n/* Render review: "+issue+" */");
+          }
+          if(await workspace.read("styles.css")!==css)throw Error("Styles changed during review");
+          await workspace.write("styles.css",next);
+          if(shopFiles){
+            shopFiles["styles.css"]=next;
+            options.onPreview?.(inlinePreview(shopFiles));
+          }
+        }
+      });
+    };
+  }
   const dispatched = new Set<string>();
 
   let rawAttachments = options?.attachments;
@@ -4982,6 +5043,15 @@ export async function runAgent(
               const button=readable(accent,paper);
               shopFiles["styles.css"]+=`body.${preset.kind}{--paper:${paper};--ink:${ink};--accent:${accent}}body main h1{font-family:${type==="serif"?"Georgia,serif":type==="mono"?"monospace":"Arial,sans-serif"}}body button,body .action{color:${button};background:${accent}}@media(min-width:900px){body main{flex-direction:${layout==="spread"?"row-reverse":"row"}}body main figure>:first-child{border-radius:${layout==="arch"?"50% 50% 5% 5%":layout==="poster"?"0":"24px"}}}`;
             }
+            if (preset && direction?.composition) {
+              const plan=direction.composition;
+              const modules=composeSections(plan,"","");
+              const first=plan.order.find(k=>k!=="story");
+              const home=shopFiles["index.html"];
+              const marker=first==="collection"?(home.includes("<footer>")?"<footer>":"</body>"):"</main>";
+              shopFiles["index.html"]=home.replace(marker,()=>marker==="</main>"?marker+modules:modules+marker);
+              shopFiles["styles.css"]+=compositionCSS(plan,direction.accent,readable(direction.accent,direction.ink),false)+"body>.module{width:min(90%,1200px)}";
+            }
             if(direction||panel)options?.onPreview?.(inlinePreview(shopFiles));
           }
           args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
@@ -4989,7 +5059,7 @@ export async function runAgent(
         if (activeTool === "browser_verify") {
             const heading = shopFiles?.["index.html"]?.match(/<h1>([^<]+)<\/h1>/)?.[1];
             const label = shopFiles?.["index.html"]?.match(/<small><i><\/i> ([^<]+)<\/small>/)?.[1];
-            const targets = [...new Set([brief.brand,design?.title ?? heading,label].filter(Boolean))];
+            const targets = [...new Set([brief.brand,design?.title ?? heading,label].filter((t):t is string=>!!t).map(t=>t.replaceAll("&amp;","&").replaceAll("&quot;",'"')))];
             args = {targets:targets.map(text=>({type:"text",text,required:true}))};
           }
         response = {content:"",toolCalls:[{id:"shop_"+step,type:"function",function:{name:activeTool,arguments:JSON.stringify(args)}}]};
@@ -5124,6 +5194,7 @@ export async function runAgent(
           result = `Deduplicated: Identical tool call ${toolName} already executed in this turn.`;
         }
       } else {
+        if(state.reviewSite && /^(create_file|edit_file|run_command|delete_file|browser_verify)$/.test(toolCall.function.name))state.renderApproved=false;
         result = await executeTool(workspace, toolCall, state);
         turnDeduplicationMap.set(dedupeKey, result);
       }
@@ -5589,6 +5660,7 @@ export async function runAgent(
   const evidence = verifyTaskCompletionEvidence(task, state);
 
   const success = !state.stopReason &&
+    (!state.reviewSite || (state.renderApproved===true && state.browserVerificationPassed)) &&
     !browserVerificationIncomplete &&
     !appNotStarted &&
     !hasFailedSteps &&
@@ -5611,7 +5683,7 @@ export async function runAgent(
     success,
     status,
     stopReason,
-    verificationPassed: state.verificationPassed,
+    verificationPassed: state.verificationPassed && (!state.reviewSite || success),
     completedSteps,
     totalSteps,
     filesModified,

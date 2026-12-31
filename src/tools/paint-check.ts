@@ -1,6 +1,6 @@
 import type {Page} from "playwright";
 
-// Decode in a separate blank document. Screenshots stay in memory and never leave the worker.
+// Decode in a separate blank document. These paint checks are local. The separate cloud critic takes masked captures.
 export async function verifyPaint(page:Page){
  const size=page.viewportSize();
  const captures:Buffer[]=[];

@@ -65,7 +65,7 @@ export class BrowserSession {
       this.browser = await chromium.launch(launchOptions);
     }
     if (this.page === null && this.browser !== null) {
-      this.page = await this.browser.newPage();
+      this.page = await (await this.browser.newContext()).newPage();
       // Set default timeouts for page operations
       this.page.setDefaultTimeout(30000);
       this.page.setDefaultNavigationTimeout(30000);

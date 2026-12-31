@@ -1,0 +1,93 @@
+import {z} from "zod";
+
+const copy=(max:number)=>z.string().trim().min(2).max(max).regex(/^[^<>{}\x00-\x1f]+$/);
+const component=z.object({
+ kind:z.enum(["steps","faq","compare","guide","spotlight"]),
+ title:copy(56),
+ items:z.array(z.object({label:copy(40),body:copy(144)})).min(2).max(4)
+}).refine(b=>new Set(b.items.map(i=>i.label.toLowerCase())).size===b.items.length);
+
+// The planner can arrange, size and populate sections. It cannot write handlers or arbitrary styles.
+export const composition=z.object({
+ order:z.array(z.enum(["collection","story","first","second"])).min(1).max(4),
+ art:z.enum(["left","right","above","below"]),
+ width:z.number().int().min(38).max(60),
+ columns:z.number().int().min(1).max(3),
+ spacing:z.number().int().min(32).max(96),
+ components:z.array(component).max(2),
+ // A custom subject illustration on a 100×100 grid. Absolute paths only, no markup.
+ drawing:z.array(z.string().min(6).max(220).regex(/^M[MLCQZ0-9 ,.]+$/)).max(5).optional().catch(undefined)
+});
+export type Composition=z.infer<typeof composition>;
+export const plannerInstruction=[
+ "Add composition to the JSON. Decide each layout from visitor goals. Choose section order including collection, story and first or second where useful.",
+ 'Shape: {"order":["first","collection","story","second"],"art":"left|right|above|below","width":48,"columns":2,"spacing":56,"components":[{"kind":"steps|faq|compare|guide|spotlight","title":"specific short heading","items":[{"label":"short caption","body":"actionable sentence"}]}],"drawing":["M10 60L50 10L90 60Z"]}.',
+ "width = art percent 38-60, columns 1-3, spacing 32-96 pixels. Match any requested component kinds first, e.g. faq plus steps. Supply one or two distinct components with 2-4 unique items each. Answer concrete visitor questions or describe a useful comparison. Never claim any specific material is safe, certified, or free of any substance. No invented facts. Use guide for interactive choices, faq for questions, steps for a process.",
+ "Draw a recognizable subject-specific symbol using 2-5 filled paths on a 100 square grid. Absolute M L Q C Z commands with integer coordinates 0 to 100. Never copy the sample. Omit drawing when a specific icon is not appropriate."
+].join(" ");
+
+const escape=(s:string)=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+export function emblem(paths:Composition["drawing"]){
+ if(paths?.some(path=>/[^MLCQZ0-9 ,.]/.test(path)))return "";
+ const sizes:Record<string,number>={M:2,L:2,Q:4,C:6,Z:0};
+ if(!paths || paths.length<2)return "";
+ for(const d of paths){
+  const parts=d.match(/[MLQCZ][^MLQCZ]*/g);
+  if(!parts || !d.endsWith("Z") || parts.length<3 || parts.some(p=>{
+    const nums=p.slice(1).trim().split(/[ ,]+/).filter(Boolean);
+    return nums.length!==sizes[p[0]]||nums.some(n=>!/^\d{1,3}$/.test(n)||Number(n)>100);
+  }))return "";
+ }
+ return `<svg class="emblem" viewBox="0 0 100 100" aria-hidden="true">${paths.map((d,i)=>`<path d="${d}" fill="${i%2?"var(--stamp)":"currentColor"}" stroke="currentColor" stroke-width="1.5"/>`).join("")}</svg>`;
+}
+
+function block(data:Composition["components"][number],i:number){
+ const title=escape(data.title),kind=data.kind;
+ const items=data.items.map((item,j)=>{
+  const label=escape(item.label),body=escape(item.body);
+  if(kind==="faq")return `<details><summary>${label}</summary><p>${body}</p></details>`;
+  if(kind==="guide")return `<div><input id="pick-${i}-${j}" type="radio" name="pick-${i}" ${j===0?"checked":""}><label for="pick-${i}-${j}">${label}</label><p>${body}</p></div>`;
+  return `<div>${kind==="steps"?`<small>0${j+1}</small>`:""}<h3>${label}</h3><p>${body}</p></div>`;
+ }).join("");
+ return `<section class="module ${kind}" id="section-${i}" aria-labelledby="module-${i}"><h2 id="module-${i}">${title}</h2><div>${items}</div></section>`;
+}
+
+export function composeSections(plan:Composition|undefined,collection:string,story:string){
+ if(!plan)return collection+story;
+ const sections:Record<string,string>={collection,story};
+ plan.components.forEach((data,i)=>{
+  const html=block(data,i);
+  sections[i===0?"first":"second"]=i===0?html.replace("<h2 ",emblem(plan.drawing)+"<h2 "):html;
+ });
+ return Array.from(new Set([...plan.order,"collection","story","first","second"])).map(k=>sections[k]??"").join("");
+}
+
+export function compositionCSS(plan:Composition,accent:string,foreground:string,showcase:boolean){
+ const {art,width,spacing,columns}=plan;
+ const left=art==="left",stacked=art==="above"||art==="below";
+ const hero=showcase?"body#top main .hero":"body:not(.sub) main:has(>figure)";
+ const track=(n:number)=>"minmax(0,"+n+"fr)";
+ const grid=stacked?"1fr":track(left?width:100-width)+" "+track(left?100-width:width);
+ return `
+.module{--stamp:${accent};margin-inline:auto;padding:clamp(28px,6vw,${spacing}px) 0;max-width:100%;overflow-wrap:anywhere;border-block-start:1px solid currentColor}
+.module h2{font-size:clamp(1.8rem,4vw,4rem);margin:0 0 .7em;line-height:1.06}
+.module h3{margin:0;font-size:clamp(1.2rem,2vw,2rem);line-height:1.18}
+.module p{font:inherit;line-height:1.55;max-width:60ch;margin:12px 0}
+.module .emblem{width:clamp(64px,9vw,126px);float:right;margin:0 0 14px 20px}
+.module>div{clear:both;display:grid;gap:clamp(14px,2vw,34px)}
+.module>div>*{min-width:0;padding:16px 0;border-top:1px solid currentColor}
+.module.steps small{display:inline-block;background:var(--stamp);color:${foreground};border-radius:50%;padding:12px;margin-bottom:16px}
+.module.guide input{width:18px;height:18px;display:inline-block;accent-color:var(--stamp);vertical-align:middle;margin:0 10px 0 0}
+.module.guide label,.module.faq summary{font-size:1.14rem;font-weight:bold;cursor:pointer;display:inline-block;min-height:44px;line-height:1.5}
+.module.guide input:not(:checked)~p{display:none}
+.module.spotlight>div>*{background:color-mix(in srgb,var(--stamp) 12%,transparent);padding:clamp(18px,3vw,46px)}
+@media(min-width:800px){
+.module:not(.faq,.guide)>div{grid-template-columns:repeat(${columns},minmax(0,1fr))}
+.module.compare>div{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+.module.spotlight>div>:first-child{grid-column:1/-1}
+${hero}{display:grid;grid-template-columns:${grid};gap:clamp(16px,3vw,52px);align-items:center}
+${hero}>figure{order:${left||art==="above"?-1:1};min-width:0;${stacked?"width:min(100%,600px);margin:auto;":""}}
+${stacked?hero+">div:first-child{max-width:880px;text-align:center;margin:auto}":""}
+}
+`;
+}

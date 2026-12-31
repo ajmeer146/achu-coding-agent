@@ -246,6 +246,7 @@ export async function executeAgentTask(payload: AgentTaskPayload): Promise<Agent
 
       // Run the agent - this will execute the full agent loop (or generate plan in Plan Mode)
       const result = await runAgent(payload.task, {
+        cloudReview: true,
         siteImage: payload.siteImage,
         requestedVerification: payload.requestedVerification,
         maxSteps: payload.maxSteps,

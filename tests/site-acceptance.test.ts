@@ -1,0 +1,79 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {chromium} from "playwright";
+import {direction,redactUnsupportedDetails} from "../src/tools/art-direction.js";
+import {showcase} from "../src/tools/showcase.js";
+import {emblem} from "../src/tools/composition.js";
+import {critique,evaluateVerdict} from "../src/tools/render-critic.js";
+import {acceptRenderedSite,restyle} from "../src/tools/site-acceptance.js";
+import {exerciseSite} from "../src/tools/site-flow.js";
+import {composeShop,shopBrief} from "../src/tools/shop.js";
+import {renderPanel} from "../src/tools/interface-pages.js";
+
+const plan=direction.parse({brand:"Harbor",subject:"Paddling",title:"Meet on the water",intro:"Compare two routes on the coast.",type:"sans",layout:"split",ink:"#132039",paper:"#eefffb",accent:"#e96144",motif:"horizon",collection:"Routes",action:"Explore routes",storyTitle:"On the coast",story:"Compare your preferred distance with the group.",entries:["Cove","Beach","Island"].map(name=>({name,summary:"Visit the "+name,detail:"Check the tide before departure."})),
+ composition:{order:["first","story","collection","second"],width:52,art:"left",columns:2,spacing:54,drawing:["M10 20L90 20L50 70Z","M30 30L70 30L50 50Z"],components:["guide","faq"].map(kind=>({kind,title:"Route "+kind,items:[{label:"Near",body:"Paddle along the beach"},{label:"Far",body:"Visit the island"}]}))}});
+test("dynamic ordering, custom geometry and safe illustration paths",()=>{
+ const files=showcase(plan,false,false);
+ const home=files["index.html"];
+ assert.ok(home.includes("emblem"));
+ assert.ok(home.indexOf("Route guide")<home.indexOf("On the coast"));
+ assert.ok(home.indexOf("On the coast")<home.indexOf('id="list"'));
+ assert.ok(home.indexOf('id="list"')<home.indexOf("Route faq"));
+ assert.match(files["styles.css"],/minmax\(0,52fr\)/);
+ assert.equal(emblem(["M1 2L4 6Z","M1 1L2 3Z<script>"]),"");
+ assert.equal(emblem(["M1 2L4 6Z","M1 1L2 301Z"]),"");
+});
+test("review rejects mismatched evidence, missing scores and repeated defects",async()=>{
+ assert.throws(()=>evaluateVerdict({visible:"other site",issue:"pass",score:5},"Harbor"));
+ assert.throws(()=>evaluateVerdict({visible:"Harbor",issue:"pass"},"Harbor"));
+ let n=0;
+ await assert.rejects(()=>critique("test",async()=>({image:"pixels",text:"Harbor"}),async()=>({visible:"Harbor",score:3,issue:"pass"}),async()=>{n++}),/did not pass/);
+ assert.equal(n,1);
+ await assert.rejects(()=>critique("test",async()=>({image:"pixels",text:"Harbor"}),async()=>{throw Error("offline")},async()=>{n++}),/offline/);
+ assert.equal(n,1);
+});
+test("generated sites run real actions and a rejected render must be captured again",async()=>{
+ let files=showcase(plan,true,false);
+ const server=createServer((req,res)=>{
+  const f=req.url==="/"?"index.html":req.url!.slice(1);
+  if(!Object.hasOwn(files,f)){res.writeHead(404);res.end();return}
+  res.setHeader("content-type",f.endsWith("css")?"text/css":f.endsWith("js")?"text/javascript":"text/html");
+  res.setHeader("cache-control","no-store");res.end(files[f]);
+ });
+ await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+ const addr=server.address() as {port:number};
+ const home="http://127.0.0.1:"+addr.port+"/";
+ const browser=await chromium.launch({args:["--single-process","--no-zygote"]});
+ try{
+  const page=await (await browser.newContext()).newPage();
+  let calls=0,first="";
+  assert.ok(await acceptRenderedSite(page,home,{kind:"showcase",brief:"Paddling",multi:true,progress:()=>{},
+   judge:async image=>{
+    assert.match(image,/^\/9j\//);assert.notEqual(image,first);first=image;
+    return ++calls===1?{issue:"layout",score:2,visible:"Harbor"}:{issue:"pass",score:4,visible:"Harbor"};
+   },repair:async reason=>{files["styles.css"]+=restyle(reason)}
+  }));
+  assert.equal(calls,2);
+  for(const kind of ["login","logs"] as const){
+   files=renderPanel(kind,false);await exerciseSite(page,home,"panel",false);
+  }
+  for(const prompt of ["build a coffee website","build a restaurant landing page","build a portfolio website"]){
+   const shop=shopBrief(prompt)!;
+   files=await composeShop({chat:{completions:{create:async()=>{throw Error("offline")}}}} as never,"offline",shop);
+   await exerciseSite(page,home,"catalog",shop.multi);
+  }
+  files=showcase(plan,false,false);
+  files["index.html"]=files["index.html"].replace('href="#list"','href="#gone"');
+  await assert.rejects(()=>exerciseSite(page,home,"showcase",false));
+ }finally{await browser.close();server.close()}
+});
+
+test("unprovided claims are stripped from section text while supplied timings survive",()=>{
+ const d=structuredClone(plan);
+ d.intro="In the north district. Pick a route.";
+ d.composition!.components[0].items[0].body="Arrive in 20 minutes. We provide gear.";
+ redactUnsupportedDetails(d,"Allow 20 minutes.");
+ assert.equal(d.intro,"Pick a route.");
+ assert.equal(d.composition!.components[0].items[0].body,"Arrive in 20 minutes.");
+});

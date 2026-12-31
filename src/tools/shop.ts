@@ -117,8 +117,11 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
 }
 
 export function inlinePreview(files:Record<string,string>) {
-  return files["index.html"].replace(/<figure class="photo"><img[^>]*>/,'<figure>').replace(/<figure><img[^>]*src="cover.webp"[^>]*>(?:<figcaption>.*?<\/figcaption>)?<\/figure>/,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+  const preview=files["index.html"].replace(/<figure class="photo"><img[^>]*>/,'<figure>').replace(/<figure><img[^>]*src="cover.webp"[^>]*>(?:<figcaption>.*?<\/figcaption>)?<\/figure>/,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
     .replace(/<link[^>]+href=["'](?:\.\/)?styles\.css["'][^>]*>/i,()=>"<style>"+(files["styles.css"]||"")+"</style>");
+  if(Buffer.byteLength(preview)<=18000)return preview;
+  // Keep the entire hero and stylesheet in the draft. The final document remains untouched.
+  return preview.replace(/<section class="module [^"]+"[\s\S]*?<\/section>/g,"");
 }
 
 function pages(files: ReturnType<typeof renderShop>,kind:string,brand:string,copy:z.infer<typeof collection>){

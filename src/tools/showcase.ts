@@ -1,3 +1,4 @@
+import {composeSections,compositionCSS} from "./composition.js";
 import {studioArt} from "./studio-art.js";
 import {designSystem} from "./design-system.js";
 import type {Direction} from "./art-direction.js";
@@ -80,7 +81,7 @@ h1{font-size:clamp(2.25rem,10vw,4.6rem)}body{font-size:16px}}
  function page(content:string,sub=false){
   return `<!doctype html><html lang="${/[\u0b80-\u0bff]/.test(d.title)?"ta":"en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${brand} · ${esc(d.subject)}</title><link rel="stylesheet" href="styles.css"><script defer src="script.js"></script></head><body id="top" class="${d.layout} ${sub?"sub":""}">${header}<main>${content}</main><footer>${brand}<a href="${multi?"index.html":"#top"}">Back to top ↑</a></footer></body></html>`;
  }
- const files:Record<string,string>={"styles.css":styles+designSystem(d),"script.js":formScript,"index.html":page(hero+list+story+(multi?"":contact.replaceAll("h1>","h2>")))};
+ const files:Record<string,string>={"styles.css":styles+designSystem(d)+(d.composition?compositionCSS(d.composition,d.accent,readable(d.accent,ink),true):""),"script.js":formScript,"index.html":page(hero+composeSections(d.composition,list,story)+(multi?"":contact.replaceAll("h1>","h2>")))};
  if(multi)Object.assign(files,{"menu.html":page(list.replaceAll("h2>","h1>"),true),"about.html":page(story.replaceAll("h2>","h1>")+list,true),"contact.html":page(contact,true),"enquiries.mjs":enquiryServer()});
  return files;
 }
