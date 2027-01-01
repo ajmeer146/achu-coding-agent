@@ -234,7 +234,8 @@ DisableFinishedPage=no
 ShowLanguageDialog=no
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
-UninstallDisplayIcon={app}\\bin\\node.exe
+SetupIconFile=${path.join(scriptsDir, "achu.ico")}
+UninstallDisplayIcon={app}\\scripts\\achu.ico
 CloseApplications=yes
 RestartApplications=no
 
@@ -257,19 +258,19 @@ Source: "${stagingDir.replace(/\\/g, "\\\\")}\\*"; DestDir: "{app}"; Flags: igno
 
 [Icons]
 ; Start Menu
-Name: "{autoprograms}\\Achu Local Agent\\Achu Local Agent"; Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-agent.vbs"""; WorkingDir: "{app}"
-Name: "{autoprograms}\\Achu Local Agent\\Achu Local Agent Manager (Tray)"; Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-tray.vbs"""; WorkingDir: "{app}"
-Name: "{autoprograms}\\Achu Local Agent\\Restart Achu Local Agent"; Filename: "{app}\\scripts\\restart-agent.bat"; Flags: runminimized
-Name: "{autoprograms}\\Achu Local Agent\\Stop Achu Local Agent"; Filename: "{app}\\scripts\\stop-agent.bat"; Flags: runminimized
-Name: "{autoprograms}\\Achu Local Agent\\Check for Updates"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\\scripts\\update-agent.ps1"""; WorkingDir: "{app}"
-Name: "{autoprograms}\\Achu Local Agent\\Open Work with Achu"; Filename: "https://www.workswithachu.me/workspace/coding-agent"
+Name: "{autoprograms}\\Achu Local Agent\\Achu Local Agent"; Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-agent.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\\scripts\\achu.ico"
+Name: "{autoprograms}\\Achu Local Agent\\Achu Local Agent Manager (Tray)"; Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-tray.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\\scripts\\achu.ico"
+Name: "{autoprograms}\\Achu Local Agent\\Restart Achu Local Agent"; Filename: "{app}\\scripts\\restart-agent.bat"; Flags: runminimized; IconFilename: "{app}\\scripts\\achu.ico"
+Name: "{autoprograms}\\Achu Local Agent\\Stop Achu Local Agent"; Filename: "{app}\\scripts\\stop-agent.bat"; Flags: runminimized; IconFilename: "{app}\\scripts\\achu.ico"
+Name: "{autoprograms}\\Achu Local Agent\\Check for Updates"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\\scripts\\update-agent.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\\scripts\\achu.ico"
+Name: "{autoprograms}\\Achu Local Agent\\Open Work with Achu"; Filename: "https://www.workswithachu.me/workspace/coding-agent"; IconFilename: "{app}\\scripts\\achu.ico"
 Name: "{autoprograms}\\Achu Local Agent\\Uninstall Achu Local Agent"; Filename: "{uninstallexe}"
 
 ; Desktop
-Name: "{autodesktop}\\Achu Local Agent"; Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-agent.vbs"""; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\\Achu Local Agent"; Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-agent.vbs"""; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\\scripts\\achu.ico"
 
 ; Startup
-Name: "{userstartup}\\Achu Local Agent"; Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-agent.vbs"""; WorkingDir: "{app}"; Tasks: startonboot
+Name: "{userstartup}\\Achu Local Agent"; Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-agent.vbs"""; WorkingDir: "{app}"; Tasks: startonboot; IconFilename: "{app}\\scripts\\achu.ico"
 
 [Run]
 Filename: "wscript.exe"; Parameters: """{app}\\scripts\\start-agent.vbs"""; Description: "Launch Achu Local Agent now (starts tray manager and loopback service)"; Flags: postinstall shellexec nowait skipifsilent

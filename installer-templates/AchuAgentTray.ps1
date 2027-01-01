@@ -55,7 +55,12 @@ Start-AgentServer
 
 # Create NotifyIcon
 $notifyIcon = New-Object System.Windows.Forms.NotifyIcon
-$notifyIcon.Icon = [System.Drawing.SystemIcons]::Application
+$iconPath = Join-Path $scriptDir "achu.ico"
+if (Test-Path -LiteralPath $iconPath) {
+    $notifyIcon.Icon = [System.Drawing.Icon]::new($iconPath, 16, 16)
+} else {
+    $notifyIcon.Icon = [System.Drawing.SystemIcons]::Application
+}
 $notifyIcon.Text = "Achu Local Agent (Running - Port 3001)"
 $notifyIcon.Visible = $true
 
