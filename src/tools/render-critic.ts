@@ -12,11 +12,12 @@ type Evidence={image:string;text:string;layoutFault?:boolean};
 export type Judge=(image:string,brief:string)=>Promise<unknown>;
 
 export const cloudJudge:Judge=async(image,brief)=>{
- const secret=process.env.DEPLOYMENT_SECRET?.trim();
+ const endpoint=process.env.ACHU_RUN_ENDPOINT;
+ const secret=endpoint?process.env.NVIDIA_API_KEY:process.env.DEPLOYMENT_SECRET?.trim();
  if(!secret)throw Error("Visual review not configured");
- const response=await fetch("https://www.workswithachu.me/api/coding-agent/design-review",{
+ const response=await fetch(endpoint ? endpoint+"/review" : "https://www.workswithachu.me/api/coding-agent/design-review",{
    method:"POST",redirect:"error",signal:AbortSignal.timeout(22500),
-   headers:{"content-type":"application/json","x-orchestration-secret":secret},
+   headers:{"content-type":"application/json",...(endpoint?{authorization:"Bearer "+secret}:{"x-orchestration-secret":secret})},
    body:JSON.stringify({image,brief})
  });
  if(!response.ok){

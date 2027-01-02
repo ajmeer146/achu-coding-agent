@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 test("AgentTaskPayloadSchema validates maxSteps within 1-50", async () => {
-  const { AgentTaskPayloadSchema } = await import("../src/trigger/agent-task.js");
+  const { AgentTaskPayloadSchema } = await import("../src/cloud/agent-task.js");
   
   // Valid values
   const valid1 = AgentTaskPayloadSchema.parse({ task: "test", workspaceRoot: "/tmp", maxSteps: 1 });
@@ -28,7 +28,7 @@ test("AgentTaskPayloadSchema validates maxSteps within 1-50", async () => {
 });
 
 test("AgentTaskPayloadSchema validates maxRecoveryAttempts within 0-5", async () => {
-  const { AgentTaskPayloadSchema } = await import("../src/trigger/agent-task.js");
+  const { AgentTaskPayloadSchema } = await import("../src/cloud/agent-task.js");
   
   // Valid values
   const valid0 = AgentTaskPayloadSchema.parse({ task: "test", workspaceRoot: "/tmp", maxRecoveryAttempts: 0 });

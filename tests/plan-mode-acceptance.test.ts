@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { runAgent, PlanStep } from "../src/agent.js";
-import { AgentTaskPayloadSchema, AgentTaskResultSchema } from "../src/trigger/agent-task.js";
+import { AgentTaskPayloadSchema, AgentTaskResultSchema } from "../src/cloud/agent-task.js";
 
 test("Interactive Plan Mode Specification & Schema Acceptance Suite", async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "achu-plan-mode-test-"));

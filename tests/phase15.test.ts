@@ -296,7 +296,7 @@ test("WorkspaceRegistry - cross-workspace access blocked", async () => {
 
 test("Trigger task payload uses workspaceRoot or workspaceId", async () => {
   // This test verifies the payload schema accepts either workspaceId or workspaceRoot
-  const { AgentTaskPayloadSchema } = await import("../src/trigger/agent-task.js");
+  const { AgentTaskPayloadSchema } = await import("../src/cloud/agent-task.js");
   
   const validPayloadWithRoot = {
     task: "Test task",
@@ -333,7 +333,7 @@ test("Trigger task payload uses workspaceRoot or workspaceId", async () => {
 });
 
 test("Trigger task result schema validates AgentResult structure", async () => {
-  const { AgentTaskResultSchema } = await import("../src/trigger/agent-task.js");
+  const { AgentTaskResultSchema } = await import("../src/cloud/agent-task.js");
   
   const validResult = {
     success: true,

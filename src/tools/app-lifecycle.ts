@@ -486,7 +486,7 @@ export async function detectPackageManager(workspace: Workspace): Promise<string
  */
 /**
  * Explicit allowlist of environment variables passed to generated app processes.
- * Platform secrets (NVIDIA_API_KEY, TRIGGER_SECRET_KEY, SESSION_SECRET, CSRF_SECRET,
+ * Platform secrets (NVIDIA_API_KEY, ACHU_RUN_TOKEN, SESSION_SECRET, CSRF_SECRET,
  * POSTGRES_PASSWORD, etc.) are strictly excluded.
  */
 export const GENERATED_APP_ENV_ALLOWLIST = new Set([

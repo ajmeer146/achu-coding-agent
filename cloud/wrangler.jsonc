@@ -1,0 +1,10 @@
+{
+  "name": "achu-build-control",
+  "main": "workflow.mjs",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "workflows": [{ "name": "achu-site-builds", "binding": "BUILDS", "class_name": "SiteBuild" }],
+  "vars": { "APP_ORIGIN": "https://www.workswithachu.me" }
+}

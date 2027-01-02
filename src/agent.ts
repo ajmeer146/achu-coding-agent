@@ -107,7 +107,7 @@ export type PlanStep = {
 
 /**
  * Structured result of agent execution.
- * Used by Trigger.dev and other programmatic consumers.
+ * Used by cloud and other programmatic consumers.
  */
 export type AgentResult = {
   /** Whether the agent completed successfully (no stop reason or verification passed) */
@@ -2769,7 +2769,7 @@ VERIFICATION MEMORY:
 /**
  * Builds the initial system prompt for a task, including the versioned
  * website-quality guidance when the task is a website/UI build.
- * Both the local companion server and the Trigger.dev worker reach this
+ * Both the local companion server and the cloud worker reach this
  * through runAgent, which keeps quality rules identical across modes.
  */
 export function buildInitialSystemPrompt(
@@ -4544,7 +4544,7 @@ export async function runAgent(
   // Retain explicitly configured models, multimodal turns and non-web tasks.
   const website = (!!panelIntent(siteBriefText(task)) || newShowcase(siteBriefText(task)) || isWebsiteQualityTask(task) || shortSiteBrief(task) || !!shopBrief(task)) && !options?.attachments?.length && !process.env.ACHU_ATTACHMENTS;
   let activeModel = config.name;
-  if (website && config.name === PRIMARY_MODEL && config.baseURL === "https://integrate.api.nvidia.com/v1") {
+  if (website && config.name === PRIMARY_MODEL && isHostedModel(config.baseURL)) {
     activeModel = websiteModel(task);
   }
   console.log(chalk.cyan('[AI Service] Ready.'));
@@ -4800,7 +4800,7 @@ export async function runAgent(
   const designable = freshSite && !panel && newShowcase(rawBrief);
   if(designable)options?.onProgress?.(2,"Designing pages and artwork","Choosing typography, content and composition");
   // The cloud coding model may be optimized for tool calls rather than structured creative briefs.
-  const designModel=config.baseURL==="https://integrate.api.nvidia.com/v1" ? FALLBACK_MODEL : config.name;
+  const designModel=isHostedModel(config.baseURL) ? FALLBACK_MODEL : config.name;
   const planningBrief=preset ? rawBrief+"\nBusiness category: "+preset.kind+". Brand: "+preset.brand+". Make the headline and description about this subject." : rawBrief;
   // Supply an actual working first draft while the model develops the brand.
   const edition=preset?Math.floor(Math.random()*3):0;
@@ -5078,7 +5078,7 @@ export async function runAgent(
         try { response = await callModel(client, activeModel, turn, true); }
         catch (error) {
           const target=activeStep!.target!;
-          if(!freshSite || config.baseURL!=="https://integrate.api.nvidia.com/v1" || !["styles.css","script.js"].includes(target) ||
+          if(!freshSite || !isHostedModel(config.baseURL) || !["styles.css","script.js"].includes(target) ||
              await workspace.read(target).then(()=>true,()=>false))throw error;
           const content=await recoverSiteFile(client,designModel,target,rawBrief,await workspace.read("index.html"),error);
           response={content:"",toolCalls:[{id:"recover_file_"+step,type:"function",function:{name:"create_file",arguments:JSON.stringify({path:target,content})}}]};
@@ -5705,3 +5705,5 @@ export async function runAgent(
     plan: state.currentPlan,
   };
 }
+
+function isHostedModel(url:string) {return url==="https://integrate.api.nvidia.com/v1" || (!!process.env.ACHU_RUN_ENDPOINT && url===process.env.ACHU_RUN_ENDPOINT+"/v1");}

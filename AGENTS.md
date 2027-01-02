@@ -1,5 +1,3 @@
-<!-- TRIGGER.DEV SKILLS START -->
-## Trigger.dev agent skills
+# Cloud execution
 
-This project has Trigger.dev agent skills installed in `.agents/skills/`. Before writing or changing Trigger.dev code (background tasks, scheduled tasks, realtime, or chat.agent AI agents), load the most relevant skill: `trigger-authoring-tasks`.
-<!-- TRIGGER.DEV SKILLS END -->
+Cloudflare Workflows schedules runs. The Railway checkpoint contains only the compiled runtime and dependencies. Keep all service credentials outside the VM and never execute a generated project on the application server.

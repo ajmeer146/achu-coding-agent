@@ -1,7 +1,6 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
-import { TriggerClient } from "@trigger.dev/sdk/v3";
 
 const BASE_URL = "https://www.workswithachu.me";
 const IMAGE_PATH = "C:\\Users\\Achu146\\OneDrive\\Desktop\\dp.jpeg";
@@ -17,15 +16,6 @@ console.log("===================================================================
 console.log("   ACHU — REAL IMAGE-TO-WEBSITE PRODUCTION ACCEPTANCE TEST   ");
 console.log("================================================================================");
 
-// Load Trigger.dev prod client for independent verification
-const envContent = fs.readFileSync("C:/Users/Achu146/OneDrive/Desktop/works-with-achu-v2/.env.local", "utf8");
-let prodKey = "";
-for (const line of envContent.split("\n")) {
-  if (line.startsWith("TRIGGER_SECRET_KEY=")) {
-    prodKey = line.split("=")[1].trim().replace(/^['"]|['"]$/g, "");
-  }
-}
-const triggerClient = new TriggerClient({ accessToken: prodKey, previewBranch: "" });
 
 // =============================================================================
 // PHASE 1: VERIFY LAST QA FIXES DEPLOYMENT STATUS
@@ -34,10 +24,10 @@ console.log("\n[PHASE 1] Verifying QA deployment status...");
 const statusRes = await fetch(`${BASE_URL}/api/coding-agent/status`);
 const statusData = await statusRes.json();
 console.log(`- Health Status: ${statusData.status}`);
-console.log(`- Active Trigger.dev Worker Version: ${statusData.version}`);
+console.log(`- Active Cloud Worker Version: ${statusData.version}`);
 console.log(`- Execution Mode: ${statusData.mode}`);
-if (statusData.version !== "20261101.3") {
-  throw new Error(`Expected worker version 20261101.3, got: ${statusData.version}`);
+if (!statusData.ok || !statusData.version?.startsWith("achu-build-")) {
+  throw new Error(`Expected an active build checkpoint, got: ${statusData.version}`);
 }
 
 // =============================================================================
@@ -138,16 +128,20 @@ if (!taskId || !runId) {
 // =============================================================================
 // PHASE 3: VERIFY ACTUAL CLOUD IMAGE PROCESSING & TASK COMPLETION
 // =============================================================================
-console.log("\n[PHASE 3] Monitoring cloud task execution on Trigger.dev...");
+console.log("\n[PHASE 3] Monitoring cloud task execution on Cloud...");
 const taskStartTime = Date.now();
 let taskCompleted = false;
 let finalTaskRun = null;
 
 while (!taskCompleted && Date.now() - taskStartTime < 360000) {
   await new Promise((r) => setTimeout(r, 8000));
-  const run = await triggerClient.runs.retrieve(runId);
+  const state = await page.request.get(BASE_URL+"/api/coding-agent/tasks/"+taskId);
+  if(!state.ok()) throw Error("Cloud task poll failed");
+  const {task} = await state.json();
+  if(task.runId!==runId) throw Error("Cloud run identity mismatch");
+  const run={status:({cancelled:"CANCELED",partial:"FAILED",blocked:"FAILED"})[task.status]||task.status.toUpperCase(),output:task.result};
   const elapsed = Math.round((Date.now() - taskStartTime) / 1000);
-  console.log(`  [${elapsed}s] Trigger.dev Run Status: ${run.status}`);
+  console.log(`  [${elapsed}s] Cloud Run Status: ${run.status}`);
 
   if (["COMPLETED", "FAILED", "CANCELED", "CRASHED", "TIMED_OUT", "SYSTEM_FAILURE"].includes(run.status)) {
     taskCompleted = true;

@@ -133,7 +133,7 @@ constructor(
    */
   async configureIdentity(userName?: string, userEmail?: string): Promise<void> {
     const name = userName || process.env.GIT_USER_NAME || "Achu Coding Agent";
-    const email = userEmail || process.env.GIT_USER_EMAIL || "achu-agent@trigger.dev";
+    const email = userEmail || process.env.GIT_USER_EMAIL || "achu-agent@localhost";
     await this.runGit("config", "user.name", name);
     await this.runGit("config", "user.email", email);
   }

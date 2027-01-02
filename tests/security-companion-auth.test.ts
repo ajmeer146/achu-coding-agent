@@ -51,7 +51,7 @@ describe("Companion Security, Origin Allowlist & Secret Isolation Suite", () => 
       PATH: "/usr/bin:/bin",
       NODE_ENV: "production",
       NVIDIA_API_KEY: "nvapi-secret-key-12345",
-      TRIGGER_SECRET_KEY: "tr_secret_test_67890",
+      ACHU_RUN_TOKEN: "tr_secret_test_67890",
       SESSION_SECRET: "session-secret-must-not-leak",
       CSRF_SECRET: "csrf-secret-must-not-leak",
       POSTGRES_PASSWORD: "super-secret-postgres-password",
@@ -71,7 +71,7 @@ describe("Companion Security, Origin Allowlist & Secret Isolation Suite", () => 
 
     // Strictly blocked platform secrets
     assert.equal(cleanEnv.NVIDIA_API_KEY, undefined, "NVIDIA_API_KEY must not be passed to generated app");
-    assert.equal(cleanEnv.TRIGGER_SECRET_KEY, undefined, "TRIGGER_SECRET_KEY must not be passed to generated app");
+    assert.equal(cleanEnv.ACHU_RUN_TOKEN, undefined, "ACHU_RUN_TOKEN must not be passed to generated app");
     assert.equal(cleanEnv.SESSION_SECRET, undefined, "SESSION_SECRET must not be passed to generated app");
     assert.equal(cleanEnv.CSRF_SECRET, undefined, "CSRF_SECRET must not be passed to generated app");
     assert.equal(cleanEnv.POSTGRES_PASSWORD, undefined, "POSTGRES_PASSWORD must not be passed to generated app");

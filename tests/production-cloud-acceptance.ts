@@ -6,7 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { codingAgentTask, executeAgentTask, AgentTaskPayloadSchema, getWorkspaceRoot } from "../src/trigger/agent-task.js";
+import { codingAgentTask, executeAgentTask, AgentTaskPayloadSchema, getWorkspaceRoot } from "../src/cloud/agent-task.js";
 import { Workspace } from "../src/tools/workspace.js";
 import { BrowserSession } from "../src/browser/browser-session.js";
 import { isUrlServing, allocateAvailablePort, stopAppProcess } from "../src/tools/app-lifecycle.js";
@@ -33,8 +33,8 @@ describe("Production Cloud Autonomous Acceptance Test Suite", { concurrency: fal
   test("Phase 1: Cloud Infrastructure & Pipeline Inspection", async () => {
     // 1. Task definition verification
     assert.equal(codingAgentTask.id, "coding-agent-run");
-    assert.ok(codingAgentTask.trigger);
-    assert.equal(typeof codingAgentTask.trigger, "function");
+    assert.ok(codingAgentTask.run);
+    assert.equal(typeof codingAgentTask.run, "function");
     assert.equal(typeof executeAgentTask, "function");
 
     // 2. Task schema verification

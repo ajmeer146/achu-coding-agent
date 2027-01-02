@@ -122,7 +122,7 @@ describe("SQLite Durability, Checkpointing & Recovery Suite", () => {
       durableAcrossContainerRecreation: true,
     };
 
-    // Trigger.dev Worker provides ephemeral container filesystem at /tmp
+    // Cloud Worker provides ephemeral container filesystem at /tmp
     const triggerStorage = {
       path: "/tmp/achu-workspace",
       type: "ephemeral_container",
@@ -141,7 +141,7 @@ describe("SQLite Durability, Checkpointing & Recovery Suite", () => {
     assert.equal(railwayStorage.durableAcrossContainerRecreation, true);
     assert.equal(triggerStorage.durableAcrossContainerRecreation, false);
     assert.equal(neonStorage.durableAcrossContainerRecreation, true);
-    console.log("  [SQLite Test 4] Durability hierarchy classified: Neon (ACID) > Railway Volume (Durable) > Trigger.dev Container (Ephemeral).");
+    console.log("  [SQLite Test 4] Durability hierarchy classified: Neon (ACID) > Railway Volume (Durable) > Cloud Container (Ephemeral).");
   });
 
   test("5. Teardown temporary database test files", async () => {

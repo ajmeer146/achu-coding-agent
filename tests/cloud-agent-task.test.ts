@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codingAgentTask, AgentTaskPayloadSchema, getWorkspaceRoot } from "../src/trigger/agent-task.js";
+import { codingAgentTask, AgentTaskPayloadSchema, getWorkspaceRoot } from "../src/cloud/agent-task.js";
 import { Workspace } from "../src/tools/workspace.js";
 
 test("codingAgentTask is registered with correct id", () => {

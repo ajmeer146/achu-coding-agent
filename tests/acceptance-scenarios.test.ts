@@ -750,7 +750,7 @@ body {
 
   test("Acceptance Test 5 — Cloud Mode Orchestration & Honest Reporting", async () => {
     // Cloud task payload schema ensures required workspace fields
-    const { AgentTaskPayloadSchema } = await import("../src/trigger/agent-task.js");
+    const { AgentTaskPayloadSchema } = await import("../src/cloud/agent-task.js");
     const validCloud = AgentTaskPayloadSchema.safeParse({
       task: "Build cloud task",
       workspaceId: "ws_valid_123",

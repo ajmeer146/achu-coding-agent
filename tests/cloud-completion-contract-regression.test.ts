@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 describe("Cloud completion and tool-only response contracts", () => {
   const agent = fs.readFileSync("src/agent.ts", "utf8");
-  const trigger = fs.readFileSync("src/trigger/agent-task.ts", "utf8");
+  const trigger = fs.readFileSync("src/cloud/agent-task.ts", "utf8");
 
   test("valid tool-only responses require validation and confirmed execution before plan progress", () => {
     assert.match(agent, /argument_validation_passed/);
@@ -25,11 +25,12 @@ describe("Cloud completion and tool-only response contracts", () => {
     assert.match(agent, /isWebAppLifecycle && isPlanComplete\(state\.currentPlan\)/);
   });
 
-  test("Trigger task logs artifact persistence and terminal success/failure results", () => {
-    assert.match(trigger, /Artifact persistence confirmed/);
-    assert.match(trigger, /Terminal result persisted/);
-    assert.match(trigger, /Terminal failure result persisted/);
-    assert.match(trigger, /artifactCount/);
+  test("Cloud runner acknowledges persistence only after successful result delivery", () => {
+    const runner=fs.readFileSync("src/cloud/runner.ts","utf8");
+    assert.match(trigger, /return terminalResult/);
+    assert.match(runner, /await send\("complete"[\s\S]*Terminal result persisted/);
+    assert.match(runner, /await send\("failure"/);
+    assert.match(runner, /artifactCount/);
   });
 
   test("model timeout remains bounded and uses the existing fallback path", () => {

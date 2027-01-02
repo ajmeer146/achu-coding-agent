@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 test("getWorkspaceRoot works with Workspace instance", async () => {
   const { Workspace } = await import("../src/tools/workspace.js");
-  const { getWorkspaceRoot } = await import("../src/trigger/agent-task.js");
+  const { getWorkspaceRoot } = await import("../src/cloud/agent-task.js");
   
   const ws = new Workspace("/tmp/test-workspace");
   const root = getWorkspaceRoot(ws);
@@ -13,7 +13,7 @@ test("getWorkspaceRoot works with Workspace instance", async () => {
 
 test("getWorkspaceRoot works with GitWorkspace instance", async () => {
   const { GitWorkspace } = await import("../src/tools/git-workspace.js");
-  const { getWorkspaceRoot } = await import("../src/trigger/agent-task.js");
+  const { getWorkspaceRoot } = await import("../src/cloud/agent-task.js");
   
   // GitWorkspace requires init() which does git clone, so we test the method exists
   // and the fallback path works by creating an instance without init
@@ -26,7 +26,7 @@ test("getWorkspaceRoot works with GitWorkspace instance", async () => {
 });
 
 test("getWorkspaceRoot fallback works when getRoot is missing", async () => {
-  const { getWorkspaceRoot } = await import("../src/trigger/agent-task.js");
+  const { getWorkspaceRoot } = await import("../src/cloud/agent-task.js");
   
   // Create a mock object that has root property but no getRoot method
   const mockWorkspace = { root: "/mock/path" };
