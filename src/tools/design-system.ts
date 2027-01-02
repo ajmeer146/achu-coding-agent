@@ -8,9 +8,24 @@ export function designSystem(d:Direction){
  const round=d.motif==="bloom"||d.motif==="orbit";
  const body=technical?"system-ui,sans-serif":editorial?"'Trebuchet MS',sans-serif":"Arial,sans-serif";
  const shape=technical?"2px":round?"40px":"12px";
+ const presentation=d.composition?.presentation;
  const mark=d.motif==="horizon"?"50% 50% 0 0":technical?"0":"50%";
  return `
 body{font-family:${body};--shape:${shape}}
+${presentation==="gallery"?`
+body #list.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));align-items:start;gap:18px}
+#list.gallery :is(h1,h2){grid-column:1/-1}
+#list.gallery details{border:0;padding:clamp(18px,2vw,34px);background:color-mix(in srgb,var(--pop) 12%,transparent);border-radius:var(--shape)}
+#list.gallery details:nth-of-type(2n){color:${d.paper};background:${d.ink}}
+#list.gallery summary{display:flex;flex-direction:column;align-items:flex-start;gap:1rem}
+#list.gallery summary small{display:block}
+#list.gallery summary:after{align-self:end}
+`:presentation==="ledger"?`
+body #list.ledger{display:block}
+#list.ledger details{border-top:2px solid}
+#list.ledger summary b{font-size:clamp(1.5rem,3vw,3.3rem);text-transform:none}
+@media(min-width:900px){#list.ledger summary{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) 32px;align-items:center}}
+`:""}
 .brand:before{border-radius:${mark};background:repeating-linear-gradient(${technical?90:round?35:120}deg,currentColor 0 3px,transparent 3px 5px)}
 nav a{display:inline-flex;align-items:center;min-height:44px}
 :focus-visible{outline:3px solid currentColor;outline-offset:4px}

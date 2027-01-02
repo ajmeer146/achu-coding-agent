@@ -1,4 +1,4 @@
-import {composeSections,compositionCSS} from "./composition.js";
+import {composeSections,compositionCSS,emblem} from "./composition.js";
 import {studioArt} from "./studio-art.js";
 import {designSystem} from "./design-system.js";
 import type {Direction} from "./art-direction.js";
@@ -75,13 +75,14 @@ h1{font-size:clamp(2.25rem,10vw,4.6rem)}body{font-size:16px}}
  const hero=`<div class="hero"><div><small>${esc(d.subject)}</small><h1>${esc(d.title)}</h1><p>${esc(d.intro)}</p><a class="action" href="${route("menu")}">${esc(d.action.toLowerCase().includes(d.collection.toLowerCase()) && !/book|sign|join|buy|schedule|register|enrol|start|order|reserve|contact/i.test(d.action)?d.action:"Explore "+d.collection)}</a></div>${art}</div>`;
  const event=/\b(festival|conference|concert|exhibition|summit|convention|expo|symposium)\b/i.test(brief);
  const sample=event?'<p class="programme-note">Programme preview · Sample events only. Dates, venues and admission are unconfirmed.</p>':"";
- const list=`<section id="list"><h2>${esc(d.collection)}</h2>${sample}${d.entries.map((item,i)=>`<details><summary><small>0${i+1}</small><b>${esc(item.name)}</b><span>${esc(item.summary)}</span></summary><p>${esc(item.detail)}</p><a href="${route("contact")}">Ask about ${esc(item.name)} ↗</a></details>`).join("")}</section>`;
+ const presentation=d.composition?.presentation??"index";
+ const list=`<section id="list" class="${presentation}"><h2>${esc(d.collection)}</h2>${sample}${d.entries.map((item,i)=>`<details><summary><small>0${i+1}</small><b>${esc(item.name)}</b><span>${esc(item.summary)}</span></summary><p>${esc(item.detail)}</p><a href="${route("contact")}">Ask about ${esc(item.name)} ↗</a></details>`).join("")}</section>`;
  const story=`<section id="about" class="story"><h2>${esc(d.storyTitle)}</h2><p>${esc(d.story)}</p></section>`;
  const contact=contactForm(brand).replace("<section ",'<section id="contact" ');
  function page(content:string,sub=false){
   return `<!doctype html><html lang="${/[\u0b80-\u0bff]/.test(d.title)?"ta":"en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${brand} · ${esc(d.subject)}</title><link rel="stylesheet" href="styles.css"><script defer src="script.js"></script></head><body id="top" class="${d.layout} ${sub?"sub":""}">${header}<main>${content}</main><footer>${brand}<a href="${multi?"index.html":"#top"}">Back to top ↑</a></footer></body></html>`;
  }
- const files:Record<string,string>={"styles.css":styles+designSystem(d)+(d.composition?compositionCSS(d.composition,d.accent,readable(d.accent,ink),true):""),"script.js":formScript,"index.html":page(hero+composeSections(d.composition,list,story)+(multi?"":contact.replaceAll("h1>","h2>")))};
+ const files:Record<string,string>={"styles.css":styles+designSystem({...d,ink})+(d.composition?compositionCSS(d.composition,d.accent,readable(d.accent,ink),true):""),"script.js":formScript,"index.html":page(hero+composeSections(d.composition,list,story)+(multi?"":contact.replaceAll("h1>","h2>")))};
  if(multi)Object.assign(files,{"menu.html":page(list.replaceAll("h2>","h1>"),true),"about.html":page(story.replaceAll("h2>","h1>")+list,true),"contact.html":page(contact,true),"enquiries.mjs":enquiryServer()});
  return files;
 }
@@ -90,7 +91,10 @@ h1{font-size:clamp(2.25rem,10vw,4.6rem)}body{font-size:16px}}
 function figure(d:Direction,ink:string,photo:boolean,brief:string){
  const seed=Array.from(d.brand+d.title).reduce((n,c)=>(n*31+c.codePointAt(0)!)>>>0,0);
  const parts=16+seed%10, tilt=seed%70-35;
- const extra=studioArt(brief+" "+d.subject,ink,d.paper,d.accent,seed)??scene(d,ink,seed);
+ const paths=emblem(d.composition?.drawing);
+ const custom=paths&&d.composition?.drawing && d.composition.drawing.length>=3?
+  '<g transform="translate(-164 -164) scale(3.28)" color="'+ink+'" style="--stamp:'+d.paper+'">'+paths.replace(/^<svg[^>]*>|<\/svg>$/g,"")+'</g>':undefined;
+ const extra=studioArt(brief+" "+d.subject,ink,d.paper,d.accent,seed)??scene(d,ink,seed)??custom;
  const symbol={
   horizon:"",structure:"",sound:"",
   fold:'<path d="M-130 -110 124 -160 20 90 -126 133Z"/>',

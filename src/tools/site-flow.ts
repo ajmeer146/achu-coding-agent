@@ -1,5 +1,28 @@
 import type {Page} from "playwright";
 
+// Read-only checks also cover custom builds without clicking arbitrary controls.
+export async function checkLocalContent(page:Page,home:string){
+ const issues=await page.evaluate((origin)=>{
+  const links=Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).filter(el=>el.getClientRects().length>0);
+  const invalid=links.some(link=>{
+    const href=link.getAttribute("href")!.trim();
+    if(!href||href==="#")return !link.onclick&&!link.getAttribute("role");
+    if(!href.startsWith("#")||href.toLowerCase()==="#top")return false;
+    try{return !document.getElementById(decodeURIComponent(href.slice(1)))}
+    catch{return true}
+  });
+  const copy=document.body.innerText;
+  const fakeTitle=Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).some(el=>/^(?:project name|your company name)$/i.test(el.textContent?.trim()??""));
+  return [
+    location.origin!==origin&&"origin",
+    invalid&&"missing anchor",
+    (fakeTitle||/\b(?:lorem ipsum|a brief description of the project)\b/i.test(copy))&&"placeholder copy",
+    Array.from(document.images).some(el=>el.getClientRects().length>0&&el.complete&&!el.naturalWidth)&&"broken image"
+  ].filter(Boolean);
+ },new URL(home).origin);
+ if(issues.length)throw Error("Content verification failed: "+issues.join(", "));
+}
+
 // Exercise only controls emitted by the trusted generators in a disposable context.
 // Never submit an enquiry, authorize an account, publish or make an external request.
 export async function exerciseSite(page:Page,home:string,kind:"panel"|"catalog"|"showcase",multi:boolean){
@@ -31,9 +54,11 @@ export async function exerciseSite(page:Page,home:string,kind:"panel"|"catalog"|
     await group.locator("label").last().click();
     requireState(await group.locator("input").last().isChecked() && await group.locator("p").last().isVisible());
    }
-   for(const faq of await trial.locator(".module.faq").all()){
-    await faq.locator("summary").first().click();
-    requireState(await faq.locator("p").first().isVisible());
+   for(const faq of await trial.locator(".module.faq details").all()){
+    await faq.locator("summary").click();
+    requireState(await faq.locator("p").isVisible());
+    await faq.locator("summary").click();
+    requireState(!await faq.locator("p").isVisible());
    }
    const links=await trial.locator("header a[href]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href")!));
    for(const href of new Set(links)){
@@ -43,7 +68,12 @@ export async function exerciseSite(page:Page,home:string,kind:"panel"|"catalog"|
     else if(multi){
       const res=await trial.goto(url.href,{waitUntil:"load"});
       requireState(!!res?.ok() && await trial.locator("h1,h2").first().isVisible());
-      requireState(await trial.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      await checkLocalContent(trial,home);
+      for(const width of [390,768,1280]){
+       if(width!==390)await trial.setViewportSize({width,height:820});
+       requireState(await trial.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      }
+      await trial.setViewportSize({width:390,height:820});
     }
    }
    await trial.goto(home,{waitUntil:"load"});

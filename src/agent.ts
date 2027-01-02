@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import {acceptRenderedSite,restyle} from "./tools/site-acceptance.js";
-import {composeSections,compositionCSS} from "./tools/composition.js";
+import {siteSkills} from "./tools/site-skills.js";
+import {catalogDirection,styleCatalog} from "./tools/catalog-design.js";
 import {recoverSiteFile} from "./tools/recover-site-file.js";
 import {requestedScope,siteBriefText} from "./tools/site-intent.js";
 import {panelIntent,renderPanel,draftReady} from "./tools/interface-pages.js";
 import {reviewDesign} from "./tools/design-review.js";
 import {verifyPaint} from "./tools/paint-check.js";
 import {newShowcase,directSite} from "./tools/art-direction.js";
-import {showcase,readable} from "./tools/showcase.js";
+import {showcase} from "./tools/showcase.js";
 
 import OpenAI from "openai";
 import chalk from "chalk";
@@ -2805,7 +2806,7 @@ export function buildInitialSystemPrompt(
     architectureSummary,
     taskScope,
     designSpec,
-    websiteQualityGuidance,
+    websiteQualityGuidance && !illustration ? websiteQualityGuidance+"\n"+siteSkills(task,"implement").instructions : websiteQualityGuidance,
     illustration ? null : manifest
   );
 }
@@ -4800,7 +4801,15 @@ export async function runAgent(
   if(designable)options?.onProgress?.(2,"Designing pages and artwork","Choosing typography, content and composition");
   // The cloud coding model may be optimized for tool calls rather than structured creative briefs.
   const designModel=config.baseURL==="https://integrate.api.nvidia.com/v1" ? FALLBACK_MODEL : config.name;
-  const direction=designable ? await directSite(client,designModel,preset ? rawBrief+"\nBusiness category: "+preset.kind+". Make the headline and description about this subject." : rawBrief,!!preset,preset?catalogContext(preset):undefined) : undefined;
+  const planningBrief=preset ? rawBrief+"\nBusiness category: "+preset.kind+". Brand: "+preset.brand+". Make the headline and description about this subject." : rawBrief;
+  // Supply an actual working first draft while the model develops the brand.
+  const edition=preset?Math.floor(Math.random()*3):0;
+  if(preset && designable && options?.onPreview){
+    const initial=await composeShop(client,designModel,preset,undefined,false,edition,undefined,true);
+    options.onPreview(inlinePreview(initial));
+  }
+  const candidate=designable ? await directSite(client,designModel,planningBrief,!!preset,preset?catalogContext(preset):undefined) : undefined;
+  const direction=preset ? catalogDirection(preset,candidate) : candidate;
   if(preset && designable && !direction)options?.onProgress?.(3,"Building from the local design library","Custom design unavailable. Building with editable sample content.");
   const design=preset?undefined:direction;
   const brief=panel ? {brand:panel==="login"?"Orbit":"Trace",multi:false} : design ? {brand:design.brand,multi:!/(landing page|single[ -]?page|one[ -]?page)/i.test(rawBrief)} : preset;
@@ -4866,13 +4875,28 @@ export async function runAgent(
           if(css.includes("/* Render review:"))throw Error("Review limit reached");
           const html=await workspace.read("index.html");
           let next=css+restyle(issue);
-          if(design && brief && shopFiles && html===shopFiles["index.html"]){
-            // Use a different composition without altering verified copy or behaviour.
-            const layout=design.layout==="poster"?"arch":"poster";
-            const composition=design.composition?{...design.composition,
-              art:design.composition.art==="left"?"right" as const:"left" as const,
-              width:46,spacing:64,columns:2}:undefined;
-            const revised=showcase({...design,layout,composition},brief.multi,!!hasPhoto,rawBrief);
+          const semantic=issue==="generic"||issue==="relevance";
+          if(brief && shopFiles && html===shopFiles["index.html"] && (design || (preset && semantic))){
+            let revised:Record<string,string>;
+            if(design){
+              // Use a different composition without altering verified copy or behaviour.
+              const layout=design.layout==="poster"?"arch":"poster";
+              const composition=design.composition?{...design.composition,
+                art:design.composition.art==="left"?"right" as const:"left" as const,
+                width:46,spacing:64,columns:2}:undefined;
+              let revision:typeof design={...design,layout,composition};
+              if(issue==="generic"||issue==="relevance"){
+                const fresh=await directSite(client,designModel,rawBrief,false,undefined,issue);
+                if(!fresh||fresh.brand.toLowerCase()!==design.brand.toLowerCase())throw Error("No grounded redesign available");
+                revision=fresh;
+              }
+              revised=showcase(revision,brief.multi,!!hasPhoto && issue!=="relevance",rawBrief);
+            }else if(preset && semantic){
+              const fresh=catalogDirection(preset,await directSite(client,designModel,planningBrief,true,catalogContext(preset),issue));
+              if(!fresh)throw Error("No relevant catalog redesign available");
+              revised=await composeShop(client,designModel,preset,undefined,!!hasPhoto && issue!=="relevance",edition,fresh,true);
+              styleCatalog(revised,preset,fresh);
+            }else throw Error("No editable design");
             for(const file of pages.filter(name=>name.endsWith(".html"))){
               if(await workspace.read(file)!==shopFiles[file])throw Error("Page changed during review");
             }
@@ -5037,23 +5061,9 @@ export async function runAgent(
         if (activeTool === "list_directory") args = {directoryPath:"."};
         if (activeTool === "create_file") {
           if(!shopFiles){
-            shopFiles = panel ? renderPanel(panel,/\blight\b/i.test(rawBrief)) : design ? showcase(design,brief.multi,!!hasPhoto,rawBrief) : await composeShop(client, activeModel, preset!, direction ? undefined : options?.onPreview, !!hasPhoto,undefined,direction);
-            if(preset && direction){
-              const {paper,accent,layout,type}=direction;
-              const ink=readable(paper,direction.ink);
-              const button=readable(accent,paper);
-              shopFiles["styles.css"]+=`body.${preset.kind}{--paper:${paper};--ink:${ink};--accent:${accent}}body main h1{font-family:${type==="serif"?"Georgia,serif":type==="mono"?"monospace":"Arial,sans-serif"}}body button,body .action{color:${button};background:${accent}}@media(min-width:900px){body main{flex-direction:${layout==="spread"?"row-reverse":"row"}}body main figure>:first-child{border-radius:${layout==="arch"?"50% 50% 5% 5%":layout==="poster"?"0":"24px"}}}`;
-            }
-            if (preset && direction?.composition) {
-              const plan=direction.composition;
-              const modules=composeSections(plan,"","");
-              const first=plan.order.find(k=>k!=="story");
-              const home=shopFiles["index.html"];
-              const marker=first==="collection"?(home.includes("<footer>")?"<footer>":"</body>"):"</main>";
-              shopFiles["index.html"]=home.replace(marker,()=>marker==="</main>"?marker+modules:modules+marker);
-              shopFiles["styles.css"]+=compositionCSS(plan,direction.accent,readable(direction.accent,direction.ink),false)+"body>.module{width:min(90%,1200px)}";
-            }
-            if(direction||panel)options?.onPreview?.(inlinePreview(shopFiles));
+            shopFiles = panel ? renderPanel(panel,/\blight\b/i.test(rawBrief)) : design ? showcase(design,brief.multi,!!hasPhoto,rawBrief) : await composeShop(client, activeModel, preset!, designable ? undefined : options?.onPreview, !!hasPhoto,edition,direction,designable);
+            if(preset && direction)styleCatalog(shopFiles,preset,direction);
+            if(direction||panel||!designable)options?.onPreview?.(inlinePreview(shopFiles));
           }
           args = {path: activeStep.target, content: shopFiles[activeStep.target!]};
         }
@@ -5213,7 +5223,8 @@ export async function runAgent(
       const taskIdentity = getTaskIdentity(toolCall);
       state.stepsTaken.set(taskIdentity, (state.stepsTaken.get(taskIdentity) || 0) + 1);
       if (!isToolResultFailure(toolCall.function.name, result)) {
-        if (options?.onPreview && website && !existingProjectInfo.hasProject && toolName === "create_file" &&
+        // A composed site already emitted its complete styled preview before file writes.
+        if (!shopFiles && options?.onPreview && website && !existingProjectInfo.hasProject && toolName === "create_file" &&
           ["index.html","styles.css","script.js"].includes(toolTarget)) {
           try {
             const html = await workspace.read("index.html");

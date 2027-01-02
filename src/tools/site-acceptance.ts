@@ -1,8 +1,10 @@
 import type { Page } from "playwright";
 import {capturePair,cloudJudge,critique,type Defect,type Judge} from "./render-critic.js";
-import {exerciseSite} from "./site-flow.js";
+import {checkLocalContent,exerciseSite} from "./site-flow.js";
 import {reviewDesign} from "./design-review.js";
 import {verifyPaint} from "./paint-check.js";
+import {siteSkills} from "./site-skills.js";
+
 
 type Input={
  brief:string;
@@ -15,6 +17,8 @@ type Input={
 
 export async function acceptRenderedSite(page:Page,base:string,input:Input){
  let repaired=false;
+ const rubric=siteSkills(input.brief,"review");
+ console.info("[Design] Selected skills",rubric.keys.join(","));
  await critique(input.brief,async()=>{
    input.progress("Checking rendered desktop and mobile layouts");
    await page.goto(base,{waitUntil:"load",timeout:8000});
@@ -24,6 +28,7 @@ export async function acceptRenderedSite(page:Page,base:string,input:Input){
      if(await page.locator("img").evaluateAll(imgs=>imgs.some(img=>img instanceof HTMLImageElement && (!img.complete||img.naturalWidth===0))))
        throw Error("Redesign contains a broken image");
    }
+   await checkLocalContent(page,base);
    if(input.kind!=="custom"){
      await exerciseSite(page,base,input.kind,input.multi);
      console.info("[Design] Primary interactions passed",input.kind);

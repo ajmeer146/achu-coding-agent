@@ -86,11 +86,11 @@ export async function capturePair(page:Page,base:string):Promise<Evidence>{
  const origin=new URL(base);
  if(!["127.0.0.1","localhost","[::1]"].includes(origin.hostname))throw Error("Only isolated previews can be reviewed");
  const original=page.viewportSize();
- const frames:string[]=[];
+ const frames:{url:string;height:number}[]=[];
  let layoutFault=false;
  const blank=await page.context().newPage();
  try{
-  for(const width of [1280,375]){
+  for(const width of [1280,768,375]){
    await page.setViewportSize({width,height:810});
    await page.evaluate(async()=>{window.scrollTo({top:0,behavior:"instant"});await document.fonts.ready});
    if(new URL(page.url()).origin!==origin.origin)throw Error("Unexpected preview origin");
@@ -98,20 +98,37 @@ export async function capturePair(page:Page,base:string):Promise<Evidence>{
     console.info("[Design] Layout fault at width",width);
     layoutFault=true;
    }
+   if(width===768)continue;
    const mask=[page.locator("input,textarea,iframe,[contenteditable],a[href^='mailto:'],a[href^='tel:']"),
     page.getByText(/\S+@\S+\.\S+|\+?\d[\d ()-]{8,}\d|(?:sk-|nvapi-|Bearer )\S{12,}/i)];
-   frames.push((await page.screenshot({type:"jpeg",quality:84,animations:"disabled",timeout:5000,mask,maskColor:"#888"})).toString("base64"));
+   const height=await page.evaluate(()=>Math.max(innerHeight,document.documentElement.scrollHeight));
+   if(height>10000)throw Error("Page exceeds review budget");
+   const shot=await page.screenshot({type:"jpeg",quality:82,fullPage:true,scale:"css",animations:"disabled",timeout:6000,mask,maskColor:"#888"});
+   frames.push({url:shot.toString("base64"),height});
   }
   const image=await blank.evaluate(async data=>{
    const canvas=document.createElement("canvas");
-   canvas.width=1667;canvas.height=810;
+   // Keep the two hero crops readable and place scaled vertical strips underneath.
+   // One masked composite per pass keeps provider round trips unchanged.
+   const tail=data.some(frame=>frame.height>830);
+   canvas.width=1667;canvas.height=tail?1480:810;
    const ctx=canvas.getContext("2d")!;
-   ctx.fillStyle="#777";ctx.fillRect(0,0,1667,810);
-   for(const [i,url] of data.entries()){
+   ctx.fillStyle="#777";ctx.fillRect(0,0,canvas.width,canvas.height);
+   for(const [i,{url}] of data.entries()){
     const im=new Image();im.src="data:image/jpeg;base64,"+url;await im.decode();
-    ctx.drawImage(im,i===0?0:1292,0,i===0?1280:375,810);
+    const width=i===0?1280:375;
+    ctx.drawImage(im,0,0,width,810,i===0?0:1292,0,width,810);
+    if(!tail||im.height<=810)continue;
+    const space=i===0?1110:544;
+    const h=im.height-810;
+    const count=Math.min(i===0?4:6,Math.max(1,Math.round(Math.sqrt(space*h/(width*650)))));
+    const step=h/count;
+    const ratio=Math.min(1,650/step,(space/count-6)/width);
+    for(let k=0;k<count;k++){
+      ctx.drawImage(im,0,810+k*step,width,step,(i===0?0:1122)+k*(width*ratio+6),821,width*ratio,step*ratio);
+    }
    }
-   for(const quality of [.84,.67,.5]){
+   for(const quality of [.82,.65,.48,.36]){
     const encoded=canvas.toDataURL("image/jpeg",quality).split(",")[1];
     if(encoded.length<610000)return encoded;
    }

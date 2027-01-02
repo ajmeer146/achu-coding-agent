@@ -73,20 +73,31 @@ body main a:is(.cta,.action){border-radius:40px;background:#303ca4;color:white}
   files["styles.css"] += "body main a:is(.cta,.action):hover{filter:brightness(.85)}";
 }
 
-export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void, hasPhoto=false, edition = randomInt(3),direction?:Direction) {
+export async function composeShop(client: OpenAI, model:string, brief: NonNullable<ReturnType<typeof shopBrief>>, preview?: (html:string)=>void, hasPhoto=false, edition = randomInt(3),direction?:Direction, planned=false) {
   const {kind,brand,text}=brief;
   if(kind!=="cup"&&kind!=="leaf"&&kind!=="cone"){
     const result=editorial(kind,brand,hasPhoto,brief.multi,contactForm(brand),formScript,direction);
     if(brief.multi)result["enquiries.mjs"]=enquiryServer();
-    result["styles.css"]+=editionStyle(kind,edition);
-    preview?.(inlinePreview(result));
+    if(!direction)result["styles.css"]+=editionStyle(kind,edition);
+    if(!planned)preview?.(inlinePreview(result));
     return result;
   }
   let copy: z.infer<typeof collection> = catalog[kind];
-  const draft = renderShop(kind,brand,copy);
-  styleEdition(draft,edition);
-  preview?.(inlinePreview(draft));
-  try {
+  if(preview&&!planned){
+    const draft = renderShop(kind,brand,copy);
+    styleEdition(draft,edition);
+    preview(inlinePreview(draft));
+  }
+  if(direction){
+    const valid=collection.safeParse({
+      headline:direction.title, intro:direction.intro,
+      items:direction.entries.slice(0,3).map(({name,summary})=>({name,note:summary}))
+    });
+    if(valid.success)copy=valid.data;
+    else copy={...copy,
+      headline:line(40).safeParse(direction.title).data??copy.headline,
+      intro:line(110).safeParse(direction.intro).data??copy.intro};
+  }else if(!planned)try {
     const res=await client.chat.completions.create({model, messages:[{role:"user",content:text+"\nWrite only JSON website copy. Shape: {artwork:{sky:hex colour string, motif:SVG path string},headline:string (2-5 words, max 40 chars),intro:string (max 110 chars),items:[{name:string (max 28 chars),note:string (max 78 chars)}]}. Exactly 3 different real "+(kind==="leaf"?"houseplants with care tips":"menu items with ingredient descriptions")+" in rose, green, golden order. Design an original decorative background icon for this brand. Use a pastel sky colour and one simple closed path inside a 48 by 48 viewBox using M L Q C Z commands and numbers only. No markup in artwork. No HTML, brand claims, prices or statistics."}],max_tokens:700,temperature:0.45,...(model.includes("nemotron")?{reasoning_effort:"low" as const}:{}),response_format:{type:"json_object"}},{maxRetries:0,timeout:10000});
     const choice=res.choices[0];
     if(choice?.finish_reason==="content_filter") throw new Error("Filtered");
@@ -112,16 +123,28 @@ export async function composeShop(client: OpenAI, model:string, brief: NonNullab
       result[file]=result[file].replace("<figure>",'<figure class="photo"><img src="cover.webp" alt="'+alt+'" width="720" height="720">');
     result["styles.css"]+='\n.photo{position:relative}.photo img{display:block;width:100%;height:auto;border-radius:48% 48% 12% 12%}.photo>svg{position:absolute;right:-3%;bottom:8%;width:30%;height:auto}';
   }
-  styleEdition(result,edition);
+  if(!direction)styleEdition(result,edition);
   return result;
 }
 
 export function inlinePreview(files:Record<string,string>) {
-  const preview=files["index.html"].replace(/<figure class="photo"><img[^>]*>/,'<figure>').replace(/<figure><img[^>]*src="cover.webp"[^>]*>(?:<figcaption>.*?<\/figcaption>)?<\/figure>/,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+  const preview=files["index.html"]
+    .replace(/<img[^>]*src="cover.webp"[^>]*><template data-draft>([\s\S]*?)<\/template>/g,"$1")
+    .replace(/<img[^>]*src="cover.webp"[^>]*>/g,"")
+    .replace(/<figure class="photo">/g,'<figure>').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
     .replace(/<link[^>]+href=["'](?:\.\/)?styles\.css["'][^>]*>/i,()=>"<style>"+(files["styles.css"]||"")+"</style>");
   if(Buffer.byteLength(preview)<=18000)return preview;
   // Keep the entire hero and stylesheet in the draft. The final document remains untouched.
-  return preview.replace(/<section class="module [^"]+"[\s\S]*?<\/section>/g,"");
+  const reduced=preview.replace(/<section class="module [^"]+"[\s\S]*?<\/section>/g,"")
+    .replace(/\/\* modules:start \*\/[\s\S]*?\/\* modules:end \*\//g,"");
+  if(Buffer.byteLength(reduced)<=18000)return reduced;
+  // Strip whole sections, never truncate markup or send a broken script.
+  const hero=reduced.match(/<div class="hero"[\s\S]*?<\/figure><\/div>|<main>[^]*?<\/figure><\/main>/)?.[0];
+  const head=reduced.match(/^[\s\S]*?<body[^>]*>[\s\S]*?<\/header>/)?.[0];
+  const compact=head&&hero?head+(hero.startsWith("<main>")?hero:"<main>"+hero+"</main>")+"</body></html>":"";
+  if(compact&&Buffer.byteLength(compact)<=18000)return compact;
+  const title=preview.match(/<h1[^>]*>([^<>]{1,160})<\/h1>/i)?.[1];
+  return title?`<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:10%;font:clamp(1rem,3vw,3rem) system-ui;overflow-wrap:anywhere}</style></head><body><h1>${title}</h1></body></html>`:reduced;
 }
 
 function pages(files: ReturnType<typeof renderShop>,kind:string,brand:string,copy:z.infer<typeof collection>){
@@ -215,7 +238,7 @@ function renderShop(kind:string,brand:string,copy:z.infer<typeof collection>){
   `<path d="M370 220C545 163 478 368 358 354" stroke="${ink}" stroke-width="34" fill="none"/><path d="M82 190H395Q395 450 243 438T82 190" fill="url(#shade)" stroke="${ink}" stroke-width="6"/><ellipse cx="238" cy="190" rx="154" ry="49" fill="#603318" stroke="#fff0d8" stroke-width="12"/><path d="M238 220Q95 163 238 178Q375 154 238 220" fill="#ffe2ae"/><path d="M200 113Q235 92 199 62T219 15M272 119Q305 100 274 60" stroke="${ink}" stroke-width="8" fill="none"/>`;
   return {
     "index.html":`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${brand} · ${title}</title><link rel="stylesheet" href="styles.css"><script defer src="script.js"></script></head>
-<body><header><strong>✳ ${brand}</strong><a href="#menu">Explore ${title.toLowerCase()} ↘</a></header>
+<body id="top"><header><strong>✳ ${brand}</strong><a href="#menu">Explore ${title.toLowerCase()} ↘</a></header>
 <main><section><small>01 / 03 &nbsp; ✳ &nbsp; ${plant?"HOUSEPLANTS":dessert?"ICE CREAM":"COFFEE BAR"}</small><h1>${copy.headline}</h1><p>${copy.intro}</p><a class="cta" href="#menu">Choose your favourite ↓</a></section>
 <figure><svg viewBox="0 0 520 520" role="img" aria-label="${plant?"Potted plant":dessert?"Ice cream cone":"Cup of coffee"}"><defs><radialGradient id="shade" cx=".32" cy=".22" r=".82"><stop stop-color="#fff4cf"/><stop offset=".55" stop-color="var(--tone)"/><stop offset="1" stop-color="var(--deep)"/></radialGradient></defs><circle cx="260" cy="251" r="229" fill="var(--tone)" opacity=".34"/><ellipse cx="260" cy="487" rx="101" ry="10" fill="${ink}" opacity=".14"/>${motif}<g fill="${ink}"><path id="spark" d="M58 110Q58 148 22 148Q58 148 58 186Q58 148 94 148Q58 148 58 110"/><use href="#spark" x="373" y="173"/></g></svg><figcaption aria-live="polite">${copy.items[0].name}</figcaption></figure></main>
 <section id="menu"><h2>${plant?"Pick a plant":dessert?"Find your flavour":"Find your brew"}</h2>

@@ -1,0 +1,142 @@
+[
+  {
+    "id": "0-0",
+    "repo": "anthropics/skills",
+    "ref": "719bc4d770751e89b8937629f83a2f87bcdef070",
+    "file": "skills/frontend-design/SKILL.md",
+    "sha256": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+  },
+  {
+    "id": "0-1",
+    "repo": "anthropics/skills",
+    "ref": "719bc4d770751e89b8937629f83a2f87bcdef070",
+    "file": "skills/webapp-testing/SKILL.md",
+    "sha256": "51b7349e77ec63b7744a6f63647e7566a0b4d2e301121cc10e8c2113af6556a2"
+  },
+  {
+    "id": "0-2",
+    "repo": "anthropics/skills",
+    "ref": "719bc4d770751e89b8937629f83a2f87bcdef070",
+    "file": "skills/frontend-design/LICENSE.txt",
+    "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+  },
+  {
+    "id": "0-3",
+    "repo": "anthropics/skills",
+    "ref": "719bc4d770751e89b8937629f83a2f87bcdef070",
+    "file": "skills/webapp-testing/LICENSE.txt",
+    "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+  },
+  {
+    "id": "1-0",
+    "repo": "obra/superpowers",
+    "ref": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "file": "skills/brainstorming/SKILL.md",
+    "sha256": "76fc1645fc9f1d0945e523808d7cbcc4df5edc03dfa6b634f52bc20d7f7733d3"
+  },
+  {
+    "id": "1-1",
+    "repo": "obra/superpowers",
+    "ref": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "file": "skills/systematic-debugging/SKILL.md",
+    "sha256": "4dde5f76c1be1fa303299b7396dfe628ea91ed46e77287886894192647ef7ea8"
+  },
+  {
+    "id": "1-2",
+    "repo": "obra/superpowers",
+    "ref": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "file": "skills/verification-before-completion/SKILL.md",
+    "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
+  },
+  {
+    "id": "1-3",
+    "repo": "obra/superpowers",
+    "ref": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "file": "LICENSE",
+    "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+  },
+  {
+    "id": "2-0",
+    "repo": "pbakaus/impeccable",
+    "ref": "a4c486206b5f17c7aab885bc314046352c62877a",
+    "file": ".claude/skills/impeccable/reference/critique.md",
+    "sha256": "d4e8516e85bb8e7e603de93eea3c6269880c3770a7e90755ebc02c29c2d9aac1"
+  },
+  {
+    "id": "2-1",
+    "repo": "pbakaus/impeccable",
+    "ref": "a4c486206b5f17c7aab885bc314046352c62877a",
+    "file": ".claude/skills/impeccable/reference/adapt.md",
+    "sha256": "ea9dfb9576f5f6566d488e3f2b9b3770e974e2b4b05d6e69724898f1e16845dd"
+  },
+  {
+    "id": "2-2",
+    "repo": "pbakaus/impeccable",
+    "ref": "a4c486206b5f17c7aab885bc314046352c62877a",
+    "file": ".claude/skills/impeccable/reference/polish.md",
+    "sha256": "db2196c470fd1c9ec8fc463220be9ecc58ac7b4588d6f4f52711f9e359956b31"
+  },
+  {
+    "id": "2-3",
+    "repo": "pbakaus/impeccable",
+    "ref": "a4c486206b5f17c7aab885bc314046352c62877a",
+    "file": "LICENSE",
+    "sha256": "02bb8c3b4e70190e3986c0404ad2fd8d639b4f534252d82379cc1b502b6d1812"
+  },
+  {
+    "id": "2-4",
+    "repo": "pbakaus/impeccable",
+    "ref": "a4c486206b5f17c7aab885bc314046352c62877a",
+    "file": "NOTICE.md",
+    "sha256": "8c71f64b2cfcfedcb927ae7e3ef2220279f5c516611d3f5487b291add8cc1308"
+  },
+  {
+    "id": "3-0",
+    "repo": "coreyhaines31/marketingskills",
+    "ref": "47035bbd89c1b472dc54c011189d234d68e9c234",
+    "file": "skills/copywriting/SKILL.md",
+    "sha256": "209ca5af0bd4ee9564167ceb2d7e30f7a04da9da5a95c6f533a664469475a3c1"
+  },
+  {
+    "id": "3-1",
+    "repo": "coreyhaines31/marketingskills",
+    "ref": "47035bbd89c1b472dc54c011189d234d68e9c234",
+    "file": "skills/copy-editing/SKILL.md",
+    "sha256": "253b06371fc4d910c9aded8cece9289543cb1819840a346fb4a7ac56f6b814ee"
+  },
+  {
+    "id": "3-2",
+    "repo": "coreyhaines31/marketingskills",
+    "ref": "47035bbd89c1b472dc54c011189d234d68e9c234",
+    "file": "LICENSE",
+    "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+  },
+  {
+    "id": "4-0",
+    "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "ref": "57b7b61865336b1dfa481106d7e42627b6aa4a77",
+    "file": "src/ui-ux-pro-max/data/colors.csv",
+    "sha256": "f14cc97bc4c3527e6181b2ec3231704271249ca4ad56dcaa9bf562ab795a3dd7"
+  },
+  {
+    "id": "4-1",
+    "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "ref": "57b7b61865336b1dfa481106d7e42627b6aa4a77",
+    "file": "LICENSE",
+    "sha256": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014"
+  },
+  {
+    "id": "5-0",
+    "repo": "JimLiu/baoyu-skills",
+    "ref": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+    "file": "skills/baoyu-article-illustrator/SKILL.md",
+    "sha256": "1c9ee6c39acca81c393aee35bbeead14c4423dd7746b8c51a5944191d19be265"
+  },
+  {
+    "id": "5-1",
+    "repo": "JimLiu/baoyu-skills",
+    "ref": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+    "file": "LICENSE",
+    "sha256": "601839401f6ce68b7a8aec0f7ba247ab8ef0848113378220bec4b2615cc84ee7"
+  }
+]

@@ -31,8 +31,8 @@ export function editorialBrief(text:string){
 
 // Require subject evidence in visible copy before replacing the domain-specific edition.
 const subjectTerms:Record<Kind,RegExp>={
- mandhi:/\b(?:basmati|rice|lamb|chicken|platter|sahawiq)\b/i,
- biryani:/\b(?:basmati|dum|rice|spices|chicken|lamb)\b/i,
+ mandhi:/\b(?:arabian mandh?i|mandh?i (?:feast|menu|kitchen|dishes|platters?)|basmati|rice|lamb|chicken|platter|sahawiq)\b/i,
+ biryani:/\b(?:biriyani|biryani|basmati|dum|rice|spices|chicken|lamb)\b/i,
  restaurant:/\b(?:menu|dinner|kitchen|dish|dishes|flavours?|flavors?|chef|dining|food|ingredients?)\b/i,
  fashion:/\b(?:fabric|silhouette|wear|fashion|linen|wardrobe|garments?|outfits?|clothing)\b/i,
  portfolio:/\b(?:portfolio|projects?|design(?:er)?|developer|artist|illustrat\w+|photograph\w+|creative|identity|typography|interfaces?)\b/i,
@@ -80,7 +80,7 @@ export function editorial(kind:Kind,brand:string,photo:boolean,multi:boolean,for
    <g transform="rotate(${i*70-30} 120 120)"><path d="M123 92Q159 72 179 94T158 144L114 134Q87 167 66 137T84 85Z" fill="#a34113"/><path d="M81 115Q92 72 123 114T173 105" stroke="#ef8c34" stroke-width="9" fill="none"/><path d="M69 160Q108 170 111 148Q83 129 69 160M161 67Q134 55 116 70Q139 88 161 67" fill="#416132"/></g>` : `<path fill="${color}" d="${path}" transform="translate(120 120) rotate(${i*5-5}) scale(.78) translate(-120 -120)"/>`;
    return `<svg role="img" aria-label="${entries[i][0]} illustration" viewBox="0 0 240 240"><rect width="240" height="240" fill="${personal||food?color:["#ece5d9","#e3e7db","#eee1df"][i]}"/>${design}</svg>`;
  };
- const visual=photo?`<img width="720" height="720" alt="${label}" src="cover.webp">`:art(0);
+ const visual=photo?`<img width="720" height="720" alt="${label}" src="cover.webp"><template data-draft>${art(0)}</template>`:art(0);
  const items=entries.map(([name,note],i)=>`<article>${food?"":art(i)}<small>0${i+1} / ${personal?"Concept":section}</small><h2>${name}</h2><p>${note}</p><button type="button" data-save aria-pressed="false">${sale?"Add to bag":"Save"}</button></article>`).join("");
  const browse=`<section id="list"><div class="tools"><h2>${personal?"Selected projects":section}</h2><input type="search" placeholder="Search ${section.toLowerCase()}" aria-label="Search ${section}"></div><div class="grid" id="catalog">${items}</div>${sale?'<button type="button" id="cart">Cart</button><dialog><h2>Your cart</h2><p></p><button type="button" id="dismiss">Close</button></dialog>':""}<p role="status" id="selection"></p><p hidden id="empty">No matches. Try another search.</p></section>`;
  const home=`<main><div><small><i></i> ${label}</small><h1>${personal?brand:headline}</h1><p>${summary}</p><a class="action" href="${multi?"menu.html":"#list"}">${food?"View the menu":personal?"Explore projects":"Explore "+section.toLowerCase()} <span>↗</span></a></div><figure>${visual}<figcaption>${personal?"Visual study":label} &nbsp; / &nbsp; 01</figcaption></figure></main>`;

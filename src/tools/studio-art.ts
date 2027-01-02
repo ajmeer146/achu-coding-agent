@@ -1,6 +1,26 @@
 
 // Compose a subject illustration from the validated palette. Keep the SVG self-contained.
 export function studioArt(subject:string,ink:string,paper:string,accent:string,seed:number){
+ if(/\b(?:cars?|automotive|motors?|dealership|auto detailing|sedan|coupe|showroom)\b/i.test(subject)){
+  const wheel=(x:number)=>`<g transform="translate(${x} 55)"><circle r="35" fill="#101214"/><circle r="24" fill="#53606a" stroke="#fff" stroke-width="2"/>${Array.from({length:10},(_,i)=>`<path transform="rotate(${36*i})" d="M-2 -5L-5 -22H2L3 -5Z" fill="#dadde0"/>`).join("")}<circle r="6" fill="#1a1f29"/></g>`;
+  return `<defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="white"/><stop offset=".34" stop-color="${accent}"/><stop offset=".8" stop-color="#323740"/><stop offset=".94" stop-color="${accent}"/></linearGradient></defs>
+  <rect x="-210" y="-210" width="420" height="420" fill="${ink}"/>
+  <path d="M-210 40L62 -210H210V60H-210Z" fill="${accent}" opacity=".7"/>
+  <path d="M-210 70L210 7V210H-210" fill="${paper}" opacity=".2"/>
+  <ellipse cy="88" rx="179" ry="10" fill="#000" opacity=".45"/>
+  <path d="M-180 49L-175 8L-120 -7Q-83 -47 -19 -48Q28 -49 88 -9L147 4Q176 10 183 34L185 62Q178 70 151 70Q148 13 114 13Q72 13 73 71L-72 71Q-74 16 -111 16Q-151 16 -151 70L-178 64Z" fill="url(#metal)" stroke="${paper}" stroke-width="2"/>
+  <path d="M-103 -8Q-77 -38 -27 -40L-21 -10ZM-17 -40Q19 -41 72 -9H-11Z" fill="#132230"/>
+  <path d="M-86 5L114 10L50 22L-65 37M-166 4L-127 11L-169 16Z" fill="${paper}" opacity=".53"/>
+  <path d="M135 12L169 18L175 27L145 23Z" fill="white"/><path d="M180 38L152 40L160 54H180Z" fill="#16191c"/>
+  ${wheel(-112)}${wheel(112)}`;
+ }
+ if(/\b(?:florist|bouquet|floral|flowers?|botanical|bloom shop)\b/i.test(subject)){
+  const blossom=(x:number,y:number,r:number,fill:string)=>`<g transform="translate(${x} ${y}) scale(${r})">${Array.from({length:9},(_,n)=>`<ellipse transform="rotate(${40*n+seed%40})" cy="-44" rx="19" ry="48" stroke="${ink}" stroke-width="1.7" fill="${fill}"/>`).join("")}<circle r="23" fill="${ink}"/><circle r="16" fill="#ffc857"/></g>`;
+  return `<rect x="-210" y="-210" width="420" height="420" fill="${accent}"/><path d="M0 214Q30 100 -95 -28M14 214Q-56 55 58 -108M30 214L109 49" stroke="${ink}" stroke-width="7" fill="none"/><path d="M0 196Q-96 205 -163 90Q-45 67 0 196M10 150Q-5 50 65 8Q95 101 10 150M30 202Q111 115 201 154Q144 215 30 202" fill="${ink}"/>${blossom(-95,-30,1.1,paper)}${blossom(58,-109,.9,"#ffbb9c")}${blossom(110,51,.77,paper)}`;
+ }
+ if(/\b(?:bakery|patisserie|sourdough|artisan bread|baker)\b/i.test(subject)){
+  return `<rect x="-210" y="-210" width="420" height="420" fill="${accent}"/><circle r="186" fill="${paper}"/><circle r="165" fill="none" stroke="${ink}"/><g transform="rotate(-31)"><ellipse cy="10" rx="164" ry="96" fill="#843414"/><ellipse rx="163" ry="93" fill="#ca6826"/><ellipse cy="-12" rx="148" ry="75" fill="#f5a540"/>${[-95,-45,5,55,105].map(x=>`<path transform="translate(${x} 0)" d="M-16 -57 Q28 -12 -3 54 Q7 -5 -16 -57Z" fill="#873b17" stroke="#ffe4a0" stroke-width="6"/>`).join("")}</g>`;
+ }
  if(/\b(ceramics?|pottery|stoneware|clay|porcelain)\b/i.test(subject)){
   const dots=Array.from({length:90},(_,i)=>{
    const a=i*2.39996, r=8*Math.sqrt(i);
