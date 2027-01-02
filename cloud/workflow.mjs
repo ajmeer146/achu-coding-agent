@@ -10,9 +10,8 @@ export class SiteBuild extends WorkflowEntrypoint {
     const {id}=event.payload;
     const invoke=async action=>{
       const headers={'x-achu-workflow':this.env.ACHU_WORKFLOW_SECRET};
-      if(this.env.PREVIEW_ACCESS)headers['x-vercel-protection-bypass']=this.env.PREVIEW_ACCESS;
       const res=await fetch(this.env.APP_ORIGIN+'/api/coding-agent/cloud/'+id+'/'+action,{
-        method:'POST',redirect:'error',headers,signal:AbortSignal.timeout(285000)
+        method:'POST',redirect:'manual',headers,signal:AbortSignal.timeout(285000)
       });
       if(!res.ok)throw Error('Control callback rejected ('+res.status+')');
       return (await res.json()).waiting===true;

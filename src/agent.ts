@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {repairSiteLinks} from "./tools/site-links.js";
 import {acceptRenderedSite,restyle} from "./tools/site-acceptance.js";
 import {siteSkills} from "./tools/site-skills.js";
 import {catalogDirection,styleCatalog} from "./tools/catalog-design.js";
@@ -2806,7 +2807,8 @@ export function buildInitialSystemPrompt(
     architectureSummary,
     taskScope,
     designSpec,
-    websiteQualityGuidance && !illustration ? websiteQualityGuidance+"\n"+siteSkills(task,"implement").instructions : websiteQualityGuidance,
+    websiteQualityGuidance ? [websiteQualityGuidance, illustration ? "" : siteSkills(task,"implement").instructions,
+      "Use real destinations. Link the wordmark to an existing ID. Never emit an empty href, a bare # link, invented email, address, opening hours or social accounts. Omit unsupported contact details and optional links. Keep all content visible without waiting for scrolling or JavaScript."].join("\n") : websiteQualityGuidance,
     illustration ? null : manifest
   );
 }
@@ -3547,7 +3549,9 @@ async function executeToolCore(workspace: Workspace, toolCall: ToolCall, state: 
       }
       case "list_directory": { const directoryPath = args.directoryPath; console.log(chalk.gray(`Listing: ${directoryPath}`)); const result = await listDirectory(workspace, directoryPath); return truncate(result); }
       case "create_file": {
-        const filePath = args.path; const content = args.content;
+        const filePath = args.path;
+        const content = state.generatedSite && typeof args.content==="string" && /^(?:\.\/)?index\.html$/i.test(filePath) && !await workspace.exists(filePath)
+          ? repairSiteLinks(args.content) : args.content;
         const recordSuccessfulWrite = () => {
           state.executionLedger?.filesModified.add(filePath);
           if (state.executionLedger) {
